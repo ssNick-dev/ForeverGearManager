@@ -82,7 +82,7 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
   const [rankBy, setRankBy] = useState('')
   const [name, setName] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
-  const [hover, setHover] = useState<{ item: ItemInstance; anchor: DOMRect } | null>(null)
+  const [hover, setHover] = useState<{ item: ItemInstance; anchor: DOMRect; side: 'left' | 'right' } | null>(null)
 
   // Persist the working set and baselines as they change.
   useEffect(() => {
@@ -175,8 +175,15 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
         target="_blank"
         rel="noreferrer"
         aria-pressed={picking && activeSlot === slotId}
-        title={slot.label}
-        onMouseEnter={(e) => item && setHover({ item, anchor: e.currentTarget.getBoundingClientRect() })}
+        aria-label={slot.label}
+        onMouseEnter={(e) =>
+          item &&
+          setHover({
+            item,
+            anchor: (e.currentTarget.querySelector('.tile') ?? e.currentTarget).getBoundingClientRect(),
+            side: side === 'right' ? 'left' : 'right',
+          })
+        }
         onMouseLeave={() => setHover(null)}
       >
         <span className={`tile q${item ? item.quality : 0}${item ? '' : ' empty'}`}>
@@ -376,7 +383,7 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
                         e.preventDefault()
                         setSet(assign(set, activeSlot, item))
                       }}
-                      onMouseEnter={(e) => setHover({ item, anchor: e.currentTarget.getBoundingClientRect() })}
+                      onMouseEnter={(e) => setHover({ item, anchor: e.currentTarget.getBoundingClientRect(), side: 'right' })}
                       onMouseLeave={() => setHover(null)}
                     >
                       <span className={`tile small q${item.quality}`}>
@@ -423,7 +430,7 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
         </div>
       </div>
 
-      {hover && <ItemTooltip item={hover.item} anchor={hover.anchor} equipped={picking && current !== hover.item && candidates(activeSlot, [hover.item]).length > 0 ? current : undefined} />}
+      {hover && <ItemTooltip item={hover.item} anchor={hover.anchor} side={hover.side} equipped={picking && current !== hover.item && candidates(activeSlot, [hover.item]).length > 0 ? current : undefined} />}
     </div>
   )
 }
