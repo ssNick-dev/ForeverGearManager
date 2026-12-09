@@ -244,6 +244,12 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
             Item level <strong>{averageLevel.toFixed(1)}</strong>
           </span>
         )}
+        <button className="secondary" onClick={() => setSet(worn)} disabled={changed === 0}>
+          Reset to equipped
+        </button>
+        <span className="muted bar-status">
+          {changed === 0 ? 'Matches your equipped gear' : `${changed} slot${changed === 1 ? '' : 's'} changed`}
+        </span>
         {results.length > 0 && (
           <span className={short === 0 ? 'fact met' : 'fact short'}>
             Minimums{' '}
@@ -252,12 +258,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
             </strong>
           </span>
         )}
-        <button className="secondary" onClick={() => setSet(worn)} disabled={changed === 0}>
-          Reset to equipped
-        </button>
-        <span className="muted">
-          {changed === 0 ? 'Matches your equipped gear' : `${changed} slot${changed === 1 ? '' : 's'} changed`}
-        </span>
+        {notice && <span className="muted bar-notice">{notice}</span>}
         <div className="toolbar-right">
           {stored.saved.length > 0 && (
             <select value="" onChange={(e) => loadSet(e.target.value)} aria-label="Load a saved set">
@@ -280,7 +281,6 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
           </button>
         </div>
       </div>
-      {notice && <p className="result-line">{notice}</p>}
 
       <div className="builder-grid">
         <section className="sheet">
