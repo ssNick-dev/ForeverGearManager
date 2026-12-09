@@ -1,7 +1,12 @@
 import { enchantStats as readEnchant, fromGameStats, fromTooltip, slotFor, tooltipOnly } from './stats'
 import type { AuraInfo, ItemInstance, Location, Snapshot, StatSource, TalentPoint } from './types'
 
-const PREFIX = 'WIM1:'
+// FGM1: is what the addon writes since 0.1.6. WIM1: is the old name, still read.
+const PREFIXES = ['FGM1:', 'WIM1:']
+
+function prefixOf(text: string): string | undefined {
+  return PREFIXES.find((p) => text.startsWith(p))
+}
 
 export class ImportError extends Error {}
 
@@ -13,7 +18,7 @@ export function parseImport(text: string, now = Date.now()): Snapshot[] {
   const exports = extractExports(text)
   if (exports.length === 0) {
     throw new ImportError(
-      'That does not look like a Forever Gear Export. Copy the whole string from the /fge window, starting with WIM1:',
+      'That does not look like a Forever Gear Export. Copy the whole string from the /fge window, starting with FGM1:',
     )
   }
   return exports.map((raw) => toSnapshot(raw, now))
@@ -21,14 +26,14 @@ export function parseImport(text: string, now = Date.now()): Snapshot[] {
 
 function extractExports(text: string): string[] {
   const trimmed = text.trim()
-  if (trimmed.startsWith(PREFIX)) return [trimmed]
+  if (prefixOf(trimmed)) return [trimmed]
 
   // SavedVariables file: pull every ["export"] = "..." Lua string.
   const found: string[] = []
   const pattern = /\["export"\]\s*=\s*"((?:[^"\\]|\\[\s\S])*)"/g
   for (const match of trimmed.matchAll(pattern)) {
     const value = unescapeLua(match[1])
-    if (value.startsWith(PREFIX)) found.push(value)
+    if (prefixOf(value)) found.push(value)
   }
   return found
 }
@@ -77,7 +82,7 @@ interface RawItem {
 function toSnapshot(raw: string, now: number): Snapshot {
   let data: Record<string, unknown>
   try {
-    data = JSON.parse(raw.slice(PREFIX.length))
+    data = JSON.parse(raw.slice(prefixOf(raw)!.length))
   } catch {
     throw new ImportError('The export string is cut off or damaged. Copy it again with Ctrl+A then Ctrl+C in the /fge window.')
   }

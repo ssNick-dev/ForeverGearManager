@@ -9,8 +9,8 @@
 -- from the export alone.
 
 local ADDON_NAME, ns = ...
-local VERSION = "0.1.5"
-local PREFIX = "WIM1:"
+local VERSION = "0.1.6"
+local PREFIX = "FGM1:"
 
 ForeverGearExportDB = ForeverGearExportDB or {}
 

@@ -48,7 +48,7 @@ export function ImportDialog({ onImport, onClose }: Props) {
 
         <textarea
           className={dragging ? 'paste dragging' : 'paste'}
-          placeholder="WIM1:{…}"
+          placeholder="FGM1:{…}"
           value={text}
           autoFocus
           spellCheck={false}
