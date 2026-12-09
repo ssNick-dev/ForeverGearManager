@@ -1,0 +1,89 @@
+-- A small stand-in for the WoW client, enough to run the addon in tests.
+local ITEMS = {
+  [16731] = { "Helm of Valor", 3, 60, 55, "INVTYPE_HEAD", 133071, 4, 4,
+    stats = { RESISTANCE0_NAME = 526, ITEM_MOD_STAMINA_SHORT = 23, ITEM_MOD_STRENGTH_SHORT = 15 },
+    tip = { { "Helm of Valor" }, { "Head", "Plate" }, { "526 Armor" }, { "+15 Strength" }, { "+23 Stamina" } } },
+  [12602] = { "Draconian Deflector", 3, 63, 58, "INVTYPE_SHIELD", 134950, 4, 6,
+    -- No stats table: forces the tooltip fallback.
+    tip = { { "Draconian Deflector" }, { "Off Hand", "Shield" }, { "2153 Armor" }, { "40 Block" },
+      { "+7 Stamina" }, { "Equip: Increased Defense +10." } } },
+  [13446] = { "Major Healing Potion", 1, 55, 45, "", 134834, 0, 1 },
+  [18348] = { 'Quel\'Serrar "the High Blade"', 4, 71, 60, "INVTYPE_WEAPONMAINHAND", 135349, 2, 7,
+    stats = { ITEM_MOD_STAMINA_SHORT = 12, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 52.5 } },
+}
+
+local function link(id)
+  return "|cff0070dd|Hitem:" .. id .. "::::::::60:::::|h[" .. ITEMS[id][1] .. "]|h|r"
+end
+local function idOf(l) return tonumber(l:match("item:(%d+)")) end
+
+local EQUIPPED = { [1] = 16731, [16] = 18348 }
+local BAGS = { [0] = { 13446, 12602 }, [-1] = { 16731 } }
+
+time = os.time
+UIParent = {}
+SlashCmdList = {}
+NUM_BAG_SLOTS = 4
+NUM_BANKBAGSLOTS = 7
+BANK_CONTAINER = -1
+WOW_PROJECT_ID = 18
+Enum = { BagIndex = { Backpack = 0, Bank = -1 } }
+
+function GetBuildInfo() return "1.60.1", "71139", "Dec 1 2026", 16001 end
+function UnitName() return "Tester" end
+function UnitFullName() return "Tester", "Normal" end
+function GetRealmName() return "Normal" end
+function UnitClass() return "Warrior", "WARRIOR" end
+function UnitRace() return "Dwarf", "Dwarf" end
+function UnitLevel() return 60 end
+function UnitFactionGroup() return "Alliance" end
+function UnitHealthMax() return 6120 end
+function UnitArmor() return 5000, 6100 end
+function UnitStat(_, i) return 100 + i, 110 + i end
+function UnitDefense() return 300, 42 end
+function GetDodgeChance() return 12.3456789 end
+function GetCombatRating(i) return i == 6 and 30 or 0 end
+function GetCombatRatingBonus() return 3 end
+function GetInventoryItemLink(_, slot) return EQUIPPED[slot] and link(EQUIPPED[slot]) end
+
+C_Item = {
+  GetItemInfo = function(l)
+    local it = ITEMS[idOf(l)]
+    return it[1], l, it[2], it[3], it[4], "Type", "Sub", 1, it[5], it[6], 0, it[7], it[8]
+  end,
+  GetItemStats = function(l) return ITEMS[idOf(l)].stats end,
+}
+C_TooltipInfo = {
+  GetHyperlink = function(l)
+    local tip = ITEMS[idOf(l)].tip
+    if not tip then return nil end
+    local lines = {}
+    for i, row in ipairs(tip) do lines[i] = { leftText = row[1], rightText = row[2] } end
+    return { lines = lines }
+  end,
+}
+C_Container = {
+  GetContainerNumSlots = function(bag) return BAGS[bag] and 16 or 0 end,
+  GetContainerItemInfo = function(bag, slot)
+    local id = BAGS[bag] and BAGS[bag][slot]
+    if not id then return nil end
+    return { hyperlink = link(id), stackCount = id == 13446 and 5 or 1 }
+  end,
+}
+
+MOCK_FRAMES = {}
+local frameMeta = { __index = function() return function() end end }
+function CreateFrame()
+  local frame = { scripts = {}, texts = {} }
+  frame.SetScript = function(self, name, fn) self.scripts[name] = fn end
+  frame.SetText = function(self, text) self.text = text end
+  frame.CreateFontString = function() return CreateFrame() end
+  MOCK_FRAMES[#MOCK_FRAMES + 1] = frame
+  return setmetatable(frame, frameMeta)
+end
+
+function MOCK_FIRE(event)
+  for _, frame in ipairs(MOCK_FRAMES) do
+    if frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event) end
+  end
+end

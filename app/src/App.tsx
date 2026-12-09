@@ -1,0 +1,202 @@
+import { useEffect, useMemo, useState } from 'react'
+import { AddonCheck } from './components/AddonCheck'
+import { ImportDialog } from './components/ImportDialog'
+import { Inventory } from './components/Inventory'
+import { deleteCharacter, groupByCharacter, loadSnapshots, saveSnapshots } from './lib/db'
+import { ago, CLASS_COLORS } from './lib/format'
+import { parseImport } from './lib/importer'
+import { sampleExport } from './lib/sample'
+import type { Snapshot } from './lib/types'
+
+type Screen = 'inventory' | 'check'
+
+const ACTIVE_KEY = 'wim.activeCharacter'
+
+function readActiveKey(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_KEY)
+  } catch {
+    return null
+  }
+}
+
+export default function App() {
+  const [snapshots, setSnapshots] = useState<Snapshot[] | null>(null)
+  const [activeKey, setActiveKey] = useState<string | null>(readActiveKey)
+  const [screen, setScreen] = useState<Screen>('inventory')
+  const [importing, setImporting] = useState(false)
+  const [storageError, setStorageError] = useState<string | null>(null)
+  const [confirmingRemove, setConfirmingRemove] = useState(false)
+
+  useEffect(() => {
+    loadSnapshots()
+      .then(setSnapshots)
+      .catch(() => {
+        setSnapshots([])
+        setStorageError('This browser is blocking local storage, so imports will not be remembered after you close the tab.')
+      })
+  }, [])
+
+  const characters = useMemo(() => groupByCharacter(snapshots ?? []), [snapshots])
+  const latest = useMemo(() => [...characters.values()].map((list) => list[0]), [characters])
+  const active = latest.find((s) => s.character.key === activeKey) ?? latest[0]
+
+  function select(key: string) {
+    setActiveKey(key)
+    setConfirmingRemove(false)
+    try {
+      localStorage.setItem(ACTIVE_KEY, key)
+    } catch {
+      // Remembering the selection is a convenience only.
+    }
+  }
+
+  function accept(incoming: Snapshot[]) {
+    setSnapshots((current) => {
+      const fresh = new Set(incoming.map((s) => s.uid))
+      return [...(current ?? []).filter((s) => !fresh.has(s.uid)), ...incoming]
+    })
+    select(incoming[0].character.key)
+    setImporting(false)
+    setScreen('inventory')
+    saveSnapshots(incoming).catch(() =>
+      setStorageError('The import is shown but could not be saved in this browser.'),
+    )
+  }
+
+  function remove(snapshot: Snapshot) {
+    setConfirmingRemove(false)
+    setSnapshots((current) => (current ?? []).filter((s) => s.character.key !== snapshot.character.key))
+    void deleteCharacter(snapshot.character.key)
+  }
+
+  if (snapshots === null) return null
+
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand-mark">WIM</span>
+          <span className="brand-sub">WoW Forever gear manager</span>
+        </div>
+
+        <button className="primary wide" onClick={() => setImporting(true)}>
+          Import
+        </button>
+
+        <div className="side-section">
+          <div className="side-title">Characters</div>
+          {latest.length === 0 && <p className="muted small">None yet.</p>}
+          {latest.map((snapshot) => (
+            <button
+              key={snapshot.character.key}
+              className={snapshot === active ? 'character on' : 'character'}
+              onClick={() => select(snapshot.character.key)}
+            >
+              <span className="character-name" style={{ color: CLASS_COLORS[snapshot.character.class ?? ''] }}>
+                {snapshot.character.name}
+              </span>
+              <span className="muted small">
+                {[snapshot.character.level && `Level ${snapshot.character.level}`, snapshot.character.raceName, snapshot.character.className]
+                  .filter(Boolean)
+                  .join(' ')}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {active && (
+          <div className="side-section">
+            <div className="side-title">Data age</div>
+            <dl className="ages">
+              <dt>Gear and bags</dt>
+              <dd>{ago(active.exportedAt)}</dd>
+              <dt>Bank</dt>
+              <dd className={active.bankScannedAt ? '' : 'warn-text'}>
+                {active.bankScannedAt ? ago(active.bankScannedAt) : 'not scanned'}
+              </dd>
+            </dl>
+            {active.pending > 0 && (
+              <p className="warn-text small">{active.pending} items were still loading. Export again in game.</p>
+            )}
+          </div>
+        )}
+
+        <nav className="side-section">
+          <div className="side-title">Screens</div>
+          <button className={screen === 'inventory' ? 'nav on' : 'nav'} onClick={() => setScreen('inventory')}>
+            Inventory
+          </button>
+          <button className="nav" disabled>
+            Set builder <span className="soon">phase 2</span>
+          </button>
+          <button className="nav" disabled>
+            Loadouts <span className="soon">phase 3</span>
+          </button>
+          <button className={screen === 'check' ? 'nav on' : 'nav'} onClick={() => setScreen('check')} disabled={!active}>
+            Addon check
+          </button>
+        </nav>
+
+        <div className="side-foot">
+          {active &&
+            (confirmingRemove ? (
+              <span className="small">
+                Remove {active.character.name} from this browser?{' '}
+                <button className="link" onClick={() => remove(active)}>
+                  Remove
+                </button>{' '}
+                <button className="link" onClick={() => setConfirmingRemove(false)}>
+                  Keep
+                </button>
+              </span>
+            ) : (
+              <button className="link" onClick={() => setConfirmingRemove(true)}>
+                Remove this character
+              </button>
+            ))}
+          <p className="muted small">Your data stays in this browser.</p>
+        </div>
+      </aside>
+
+      <main className="main">
+        {storageError && <p className="banner">{storageError}</p>}
+        {!active ? (
+          <Welcome onImport={() => setImporting(true)} onSample={() => accept(parseImport(sampleExport()))} />
+        ) : screen === 'check' ? (
+          <AddonCheck snapshot={active} />
+        ) : (
+          <Inventory key={active.uid} snapshot={active} />
+        )}
+      </main>
+
+      {importing && <ImportDialog onImport={accept} onClose={() => setImporting(false)} />}
+    </div>
+  )
+}
+
+function Welcome({ onImport, onSample }: { onImport: () => void; onSample: () => void }) {
+  return (
+    <section className="panel welcome">
+      <h1>All your gear in one place</h1>
+      <p>Bring in a character from WoW Forever to see everything it owns, equipped, in bags and in the bank.</p>
+      <ol className="steps">
+        <li>
+          Copy the <code>ForeverGearExport</code> folder into <code>Interface/AddOns</code> and restart the game.
+        </li>
+        <li>Open your bank once so the addon can record it.</li>
+        <li>
+          Type <code>/fge</code>, press Ctrl+C, and paste the text here.
+        </li>
+      </ol>
+      <div className="welcome-actions">
+        <button className="primary" onClick={onImport}>
+          Import a character
+        </button>
+        <button className="secondary" onClick={onSample}>
+          Look around with sample data
+        </button>
+      </div>
+    </section>
+  )
+}

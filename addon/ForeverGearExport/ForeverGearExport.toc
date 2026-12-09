@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Forever Gear Export
+## Notes: Exports equipped gear, bags and bank as one string for the WIM gear manager. Type /fge
+## Author: Nick
+## Version: 0.1.0
+## SavedVariables: ForeverGearExportDB
+
+Json.lua
+Core.lua

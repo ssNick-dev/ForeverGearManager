@@ -1,0 +1,507 @@
+-- Forever Gear Export
+-- Collects equipped gear, bags, bank and character sheet totals and shows
+-- them as one string to paste into the WIM gear manager.
+--
+-- WoW Forever runs the modern API family on an old game, and which calls
+-- exist is not fully documented. Every game call below is therefore wrapped:
+-- a missing or failing call leaves a field out, it never breaks the export.
+-- The "meta" block records what was available so problems can be diagnosed
+-- from the export alone.
+
+local ADDON_NAME, ns = ...
+local VERSION = "0.1.0"
+local PREFIX = "WIM1:"
+
+ForeverGearExportDB = ForeverGearExportDB or {}
+
+local bankOpen = false
+
+---------------------------------------------------------------------------
+-- Safe calling
+---------------------------------------------------------------------------
+
+-- A "secret" value cannot be compared or serialised by addon code.
+local function plain(v)
+  if type(issecretvalue) == "function" then
+    local ok, secret = pcall(issecretvalue, v)
+    if ok and secret then return nil end
+  end
+  return v
+end
+
+local function call(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local ok, a, b, c, d, e, f, g, h, i, j, k, l, m = pcall(fn, ...)
+  if not ok then return nil end
+  return plain(a), plain(b), plain(c), plain(d), plain(e), plain(f), plain(g),
+    plain(h), plain(i), plain(j), plain(k), plain(l), plain(m)
+end
+
+local function field(tbl, name)
+  if type(tbl) ~= "table" then return nil end
+  return tbl[name]
+end
+
+local C_Item_ = C_Item or {}
+local C_Container_ = C_Container or {}
+
+---------------------------------------------------------------------------
+-- Items
+---------------------------------------------------------------------------
+
+local function itemString(link)
+  if type(link) ~= "string" then return nil end
+  return link:match("item:[%-%d:]+")
+end
+
+local function itemId(link)
+  local id = type(link) == "string" and link:match("item:(%d+)")
+  return id and tonumber(id) or nil
+end
+
+local function itemStats(link)
+  local stats = call(C_Item_.GetItemStats, link)
+  if type(stats) ~= "table" then
+    stats = call(GetItemStats, link)
+  end
+  if type(stats) ~= "table" then return nil end
+  local out, any = {}, false
+  for k, v in pairs(stats) do
+    if type(k) == "string" and type(v) == "number" then
+      out[k] = v
+      any = true
+    end
+  end
+  return any and out or nil
+end
+
+local function tooltipLines(link)
+  local data = call(field(C_TooltipInfo, "GetHyperlink"), link)
+  if type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+  local lines = ns.array()
+  for _, line in ipairs(data.lines) do
+    local left = plain(line.leftText)
+    local right = plain(line.rightText)
+    if type(left) == "string" and left ~= "" then
+      if type(right) == "string" and right ~= "" then
+        lines[#lines + 1] = left .. "\t" .. right
+      else
+        lines[#lines + 1] = left
+      end
+    end
+  end
+  return #lines > 0 and lines or nil
+end
+
+local function isGear(equipLoc)
+  return type(equipLoc) == "string" and equipLoc ~= ""
+    and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE" and equipLoc ~= "INVTYPE_BAG"
+end
+
+-- Returns the item record and whether its data was still loading.
+local function describe(link, count)
+  local id = itemId(link)
+  if not id then return nil, false end
+  local rec = { id = id, link = itemString(link), count = count or 1 }
+
+  local name, _, quality, ilvl, minLevel, _, _, _, equipLoc, icon, _, classID, subclassID =
+    call(C_Item_.GetItemInfo or GetItemInfo, link)
+  local pending = false
+  if not name then
+    pending = true
+    call(C_Item_.RequestLoadItemDataByID, id)
+    local _, _, _, loc2, icon2, class2, sub2 = call(C_Item_.GetItemInfoInstant or GetItemInfoInstant, link)
+    equipLoc, icon, classID, subclassID = loc2, icon2, class2, sub2
+    name = link:match("%[(.-)%]")
+  end
+
+  rec.name = name
+  rec.quality = quality
+  rec.ilvl = ilvl
+  rec.minLevel = minLevel
+  rec.equipLoc = equipLoc
+  rec.icon = icon
+  rec.classID = classID
+  rec.subclassID = subclassID
+
+  if isGear(equipLoc) then
+    rec.stats = itemStats(link)
+    rec.tip = tooltipLines(link)
+  end
+  return rec, pending
+end
+
+---------------------------------------------------------------------------
+-- Scanning
+---------------------------------------------------------------------------
+
+local function scanEquipped()
+  local items, pending = ns.array(), 0
+  for slot = 1, 19 do
+    local link = call(GetInventoryItemLink, "player", slot)
+    if link then
+      local rec, wait = describe(link, 1)
+      if rec then
+        rec.slot = slot
+        items[#items + 1] = rec
+        if wait then pending = pending + 1 end
+      end
+    end
+  end
+  return items, pending
+end
+
+local function containerLink(bag, slot)
+  local info = call(C_Container_.GetContainerItemInfo, bag, slot)
+  if type(info) == "table" then
+    return plain(info.hyperlink), plain(info.stackCount)
+  end
+  -- Older API shape.
+  local link = call(C_Container_.GetContainerItemLink or GetContainerItemLink, bag, slot)
+  local _, count = call(GetContainerItemInfo, bag, slot)
+  return link, count
+end
+
+local function numSlots(bag)
+  return call(C_Container_.GetContainerNumSlots or GetContainerNumSlots, bag) or 0
+end
+
+local function scanBags(bagIds)
+  local items, pending = ns.array(), 0
+  for _, bag in ipairs(bagIds) do
+    for slot = 1, numSlots(bag) do
+      local link, count = containerLink(bag, slot)
+      if link then
+        local rec, wait = describe(link, count)
+        if rec then
+          rec.bag = bag
+          rec.slot = slot
+          items[#items + 1] = rec
+          if wait then pending = pending + 1 end
+        end
+      end
+    end
+  end
+  return items, pending
+end
+
+local function carriedBagIds()
+  local ids = {}
+  local last = (type(NUM_BAG_SLOTS) == "number" and NUM_BAG_SLOTS or 4)
+  if type(NUM_REAGENTBAG_SLOTS) == "number" then last = last + NUM_REAGENTBAG_SLOTS end
+  for bag = 0, last do ids[#ids + 1] = bag end
+  return ids
+end
+
+-- Forever's bank layout is unconfirmed, so both known layouts are tried:
+-- the classic one (container -1 plus bank bags) and the modern bank tabs.
+local function bankBagIds()
+  local ids, seen = {}, {}
+  local function add(id)
+    if type(id) == "number" and not seen[id] and numSlots(id) > 0 then
+      seen[id] = true
+      ids[#ids + 1] = id
+    end
+  end
+  add(type(BANK_CONTAINER) == "number" and BANK_CONTAINER or -1)
+  local first = (type(NUM_BAG_SLOTS) == "number" and NUM_BAG_SLOTS or 4)
+    + (type(NUM_REAGENTBAG_SLOTS) == "number" and NUM_REAGENTBAG_SLOTS or 0) + 1
+  local bankBags = type(NUM_BANKBAGSLOTS) == "number" and NUM_BANKBAGSLOTS or 7
+  for bag = first, first + bankBags - 1 do add(bag) end
+  local bagIndex = field(Enum, "BagIndex")
+  if type(bagIndex) == "table" then
+    for name, id in pairs(bagIndex) do
+      if type(name) == "string" and name:find("^CharacterBankTab") then add(id) end
+    end
+  end
+  table.sort(ids)
+  return ids
+end
+
+---------------------------------------------------------------------------
+-- Character and sheet
+---------------------------------------------------------------------------
+
+local function characterKey()
+  local name = call(UnitName, "player") or "Unknown"
+  local realm = call(GetRealmName) or ""
+  return name .. "@" .. realm
+end
+
+local function character()
+  local name, realm = call(UnitFullName, "player")
+  local className, classToken = call(UnitClass, "player")
+  local raceName, raceToken = call(UnitRace, "player")
+  return {
+    key = characterKey(),
+    name = name or call(UnitName, "player"),
+    realm = realm or call(GetRealmName),
+    class = classToken,
+    className = className,
+    race = raceToken,
+    raceName = raceName,
+    level = call(UnitLevel, "player"),
+    faction = call(UnitFactionGroup, "player"),
+  }
+end
+
+local STAT_NAMES = { "strength", "agility", "stamina", "intellect", "spirit" }
+
+-- The game's own totals. The web app recomputes these from the gear and
+-- reports any difference, which is how wrong formulas get caught.
+local function sheet()
+  local s = {}
+  s.healthMax = call(UnitHealthMax, "player")
+  local _, armor = call(UnitArmor, "player")
+  s.armor = armor
+  for i, statName in ipairs(STAT_NAMES) do
+    local _, effective = call(UnitStat, "player", i)
+    s[statName] = effective
+  end
+  local defBase, defMod = call(UnitDefense, "player")
+  if defBase then s.defense = defBase + (defMod or 0) end
+  s.dodge = call(GetDodgeChance)
+  s.parry = call(GetParryChance)
+  s.block = call(GetBlockChance)
+  s.blockValue = call(GetShieldBlock)
+  s.hitModifier = call(GetHitModifier)
+  s.crit = call(GetCritChance)
+  s.expertise = call(GetExpertise)
+  local apBase, apPos, apNeg = call(UnitAttackPower, "player")
+  if apBase then s.attackPower = apBase + (apPos or 0) + (apNeg or 0) end
+
+  local ratings, bonuses, any = {}, {}, false
+  for i = 1, 40 do
+    local rating = call(GetCombatRating, i)
+    if type(rating) == "number" and rating ~= 0 then
+      ratings[tostring(i)] = rating
+      bonuses[tostring(i)] = call(GetCombatRatingBonus, i)
+      any = true
+    end
+  end
+  if any then
+    s.ratings = ratings
+    s.ratingBonuses = bonuses
+  end
+  return s
+end
+
+local API_CHECKS = {
+  "C_Item.GetItemInfo", "C_Item.GetItemStats", "C_Item.GetItemInfoInstant",
+  "C_Container.GetContainerItemInfo", "C_Container.GetContainerNumSlots",
+  "C_TooltipInfo.GetHyperlink", "C_Bank.FetchPurchasedBankTabData",
+  "GetItemInfo", "GetItemStats", "GetInventoryItemLink", "UnitDefense",
+  "GetCombatRating", "GetCombatRatingBonus", "GetHitModifier", "GetExpertise",
+  "GetDodgeChance", "GetParryChance", "GetBlockChance", "GetShieldBlock",
+  "UnitStat", "UnitArmor", "UnitHealthMax", "issecretvalue",
+}
+
+local function resolve(path)
+  local node = _G
+  for part in path:gmatch("[^%.]+") do
+    if type(node) ~= "table" then return nil end
+    node = node[part]
+  end
+  return node
+end
+
+local function meta(bankIds)
+  local version, build, _, interface = call(GetBuildInfo)
+  local api = {}
+  for _, path in ipairs(API_CHECKS) do
+    api[path] = type(resolve(path)) == "function"
+  end
+  local bagIndex = {}
+  local enumBags = field(Enum, "BagIndex")
+  if type(enumBags) == "table" then
+    for name, id in pairs(enumBags) do
+      if type(name) == "string" and type(id) == "number" then bagIndex[name] = id end
+    end
+  end
+  local slots = {}
+  for bag = -3, 20 do
+    local n = numSlots(bag)
+    if n > 0 then slots[tostring(bag)] = n end
+  end
+  return {
+    gameVersion = version,
+    build = build,
+    interface = interface,
+    projectId = type(WOW_PROJECT_ID) == "number" and WOW_PROJECT_ID or nil,
+    api = api,
+    bagIndex = bagIndex,
+    bagSlots = slots,
+    bankBagIds = ns.array(bankIds),
+    bankOpen = bankOpen,
+    constants = {
+      NUM_BAG_SLOTS = type(NUM_BAG_SLOTS) == "number" and NUM_BAG_SLOTS or nil,
+      NUM_BANKBAGSLOTS = type(NUM_BANKBAGSLOTS) == "number" and NUM_BANKBAGSLOTS or nil,
+      BANK_CONTAINER = type(BANK_CONTAINER) == "number" and BANK_CONTAINER or nil,
+    },
+  }
+end
+
+---------------------------------------------------------------------------
+-- Export
+---------------------------------------------------------------------------
+
+local function store()
+  local key = characterKey()
+  ForeverGearExportDB.chars = ForeverGearExportDB.chars or {}
+  ForeverGearExportDB.chars[key] = ForeverGearExportDB.chars[key] or {}
+  return ForeverGearExportDB.chars[key]
+end
+
+local function scanBank()
+  if not bankOpen then return end
+  local ids = bankBagIds()
+  if #ids == 0 then return end
+  local items, pending = scanBags(ids)
+  local saved = store()
+  saved.bank = items
+  saved.bankScannedAt = time()
+  saved.bankPending = pending
+end
+
+local function buildExport()
+  scanBank()
+  local saved = store()
+  local equipped, pendingEquipped = scanEquipped()
+  local bags, pendingBags = scanBags(carriedBagIds())
+  local data = {
+    v = 1,
+    addon = VERSION,
+    exportedAt = time(),
+    character = character(),
+    sheet = sheet(),
+    equipped = equipped,
+    bags = bags,
+    pending = pendingEquipped + pendingBags + (saved.bank and saved.bankPending or 0),
+    meta = meta(bankBagIds()),
+  }
+  if saved.bank then
+    -- Saved variables lose the array marker across sessions, so restore it.
+    data.bank = ns.array(saved.bank)
+    for _, rec in ipairs(data.bank) do
+      if rec.tip then ns.array(rec.tip) end
+    end
+    data.bankScannedAt = saved.bankScannedAt
+  end
+  local text = PREFIX .. ns.toJson(data)
+  saved.export = text
+  saved.exportedAt = data.exportedAt
+  return text, data
+end
+
+ns.buildExport = buildExport
+
+---------------------------------------------------------------------------
+-- Window
+---------------------------------------------------------------------------
+
+local window
+
+local function showWindow(text, summary)
+  if not window then
+    window = CreateFrame("Frame", "ForeverGearExportFrame", UIParent, "BasicFrameTemplateWithInset")
+    window:SetSize(560, 360)
+    window:SetPoint("CENTER")
+    window:SetFrameStrata("DIALOG")
+    window:SetMovable(true)
+    window:EnableMouse(true)
+    window:RegisterForDrag("LeftButton")
+    window:SetScript("OnDragStart", window.StartMoving)
+    window:SetScript("OnDragStop", window.StopMovingOrSizing)
+
+    window.title = window:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    window.title:SetPoint("TOP", 0, -5)
+    window.title:SetText("Forever Gear Export")
+
+    window.summary = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    window.summary:SetPoint("TOPLEFT", 14, -32)
+    window.summary:SetPoint("TOPRIGHT", -14, -32)
+    window.summary:SetJustifyH("LEFT")
+
+    local scroll = CreateFrame("ScrollFrame", nil, window, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 14, -76)
+    scroll:SetPoint("BOTTOMRIGHT", -34, 14)
+
+    local edit = CreateFrame("EditBox", nil, scroll)
+    edit:SetMultiLine(true)
+    edit:SetMaxLetters(0)
+    edit:SetAutoFocus(false)
+    edit:SetFontObject(ChatFontSmall or GameFontHighlightSmall)
+    edit:SetWidth(500)
+    edit:SetScript("OnEscapePressed", function() window:Hide() end)
+    scroll:SetScrollChild(edit)
+    window.edit = edit
+  end
+  window.summary:SetText(summary)
+  window.edit:SetText(text)
+  window:Show()
+  window.edit:SetFocus()
+  window.edit:HighlightText()
+end
+
+local function ageText(timestamp)
+  if not timestamp then return "never scanned. Open your bank once, then run /fge again" end
+  local minutes = math.floor((time() - timestamp) / 60)
+  if minutes < 1 then return "scanned just now" end
+  if minutes < 120 then return "scanned " .. minutes .. " min ago" end
+  return "scanned " .. math.floor(minutes / 60) .. " h ago"
+end
+
+local function runExport()
+  local text, data = buildExport()
+  local bankCount = data.bank and #data.bank or 0
+  local summary = string.format(
+    "%d equipped, %d in bags, %d in bank (%s).\nPress Ctrl+C to copy, then paste into the gear manager.",
+    #data.equipped, #data.bags, bankCount, ageText(data.bankScannedAt))
+  if data.pending > 0 then
+    summary = summary .. string.format("\n%d items were still loading. Run /fge again in a few seconds.", data.pending)
+  end
+  showWindow(text, summary)
+end
+
+SLASH_FOREVERGEAREXPORT1 = "/fge"
+SLASH_FOREVERGEAREXPORT2 = "/gearexport"
+SlashCmdList["FOREVERGEAREXPORT"] = runExport
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+
+local events = CreateFrame("Frame")
+local handlers = {}
+
+function handlers.BANKFRAME_OPENED()
+  bankOpen = true
+  scanBank()
+end
+
+function handlers.BANKFRAME_CLOSED()
+  bankOpen = false
+end
+
+function handlers.BAG_UPDATE_DELAYED()
+  scanBank()
+end
+
+function handlers.PLAYERBANKSLOTS_CHANGED()
+  scanBank()
+end
+
+-- Keep the saved copy current so the SavedVariables file can be imported
+-- without opening the window first.
+function handlers.PLAYER_LOGOUT()
+  pcall(buildExport)
+end
+
+events:SetScript("OnEvent", function(_, event, ...)
+  local handler = handlers[event]
+  if handler then handler(...) end
+end)
+
+for event in pairs(handlers) do
+  pcall(events.RegisterEvent, events, event)
+end
