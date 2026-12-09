@@ -7,6 +7,7 @@
 import auraData from "../data/auras.json";
 import buffData from "../data/buffs.json";
 import type { AuraInfo, Snapshot } from "../lib/types";
+import { resolveAuras } from "./modifiers";
 
 export interface BuffChoice {
   /** Spell id of the buff; the key into the aura effects. */
@@ -37,17 +38,25 @@ export function buffGroups(): BuffGroup[] {
   return GROUPS;
 }
 
-/** The buffs that were up at export, as a starting plan. */
+/** True when the buff changes a number on the character sheet, as far as the data knows. */
+export function buffCounts(id: number): boolean {
+  return resolveAuras([{ id }])[0].effects.length > 0;
+}
+
+/**
+ * The buffs that were up at export, as a starting plan. Buffs that change
+ * nothing on the sheet (tracking, mounts) are left out.
+ */
 export function exportedBuffIds(snapshot: Snapshot): number[] {
   return (snapshot.auras ?? []).flatMap((a) =>
-    a.id !== undefined ? [a.id] : [],
+    a.id !== undefined && buffCounts(a.id) ? [a.id] : [],
   );
 }
 
 /** Buffs in the plan that the catalogue does not list: world buffs and others seen on the character. */
 export function uncatalogued(plan: readonly number[]): number[] {
   const known = new Set(GROUPS.flatMap((g) => g.items.map((i) => i.id)));
-  return plan.filter((id) => !known.has(id));
+  return plan.filter((id) => !known.has(id) && buffCounts(id));
 }
 
 /** Switches one buff on or off, dropping what cannot be up beside it. */

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { hasTalentData, resolveAuras, resolveTalents, talentSummary } from '../engine/modifiers'
+import { resolveAuras, talentSummary } from '../engine/modifiers'
 import {
   assign, candidates, checkGoals, equippedSet, fromSaved, itemsByUid, offHandBlocked,
   SET_SLOTS, statLines, toSaved, type GearSet,
@@ -61,7 +61,7 @@ function show(value: number, unit: string): string {
   return unit === '%' ? `${value.toFixed(2)}%` : formatStat(value)
 }
 
-export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
+export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNavigate?: (screen: 'talents' | 'buffs') => void }) {
   const characterKey = snapshot.character.key
   const byUid = useMemo(() => itemsByUid(snapshot.items), [snapshot])
   const worn = useMemo(() => equippedSet(snapshot), [snapshot])
@@ -93,40 +93,19 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
   const extras = stored.includeSheetExtras ?? false
   // A build made on the Talents screen replaces the exported talents.
   const withTalents = useMemo(() => withPlannedTalents(snapshot, stored.plannedTalents), [snapshot, stored.plannedTalents])
-  const isPlan = withTalents !== snapshot
   // Buffs chosen on the Buffs screen replace the ones that were up at export.
   const planned = useMemo(() => withPlannedBuffs(withTalents, stored.plannedBuffs), [withTalents, stored.plannedBuffs])
-  const buffsChosen = planned !== withTalents
   const exported = planned.talents !== undefined || planned.auras !== undefined
-  const useTalents = stored.talents !== false
-  const useBuffs = stored.buffs !== false
-  const disabledAuras = useMemo(() => stored.disabledAuras ?? [], [stored.disabledAuras])
   const lines = useMemo(
     () =>
       statLines(set, planned, {
         // The sheet correction stands in for talents and buffs on older exports only.
         includeSheetExtras: extras && !exported,
-        talents: useTalents,
-        buffs: useBuffs,
-        disabledAuras,
       }),
-    [set, planned, extras, exported, useTalents, useBuffs, disabledAuras],
+    [set, planned, extras, exported],
   )
-  const talents = useMemo(() => {
-    const mainHand = set.mainHand ? byUid.get(set.mainHand) : undefined
-    const offHand = set.offHand ? byUid.get(set.offHand) : undefined
-    return resolveTalents(snapshot.character.class, planned.talents, {
-      mainHand,
-      shield: offHand?.slot === 'Shield' && mainHand?.slot !== 'Two-Hand',
-    })
-  }, [set, byUid, snapshot, planned])
-  const auras = useMemo(() => resolveAuras(planned.auras), [planned])
-  const countedTalents = talents.filter((t) => t.effects.length > 0)
-  const toggleAura = (id: number) =>
-    setStored({
-      ...stored,
-      disabledAuras: disabledAuras.includes(id) ? disabledAuras.filter((x) => x !== id) : [...disabledAuras, id],
-    })
+  // Only buffs that change a sheet number are worth counting out loud.
+  const auras = useMemo(() => resolveAuras(planned.auras).filter((a) => a.effects.length > 0), [planned])
   const hasSheet = Object.keys(snapshot.sheet).length > 0
   const orderedLines = orderStatKeys(lines.map((l) => l.stat)).map((stat) => lines.find((l) => l.stat === stat)!)
   const goals = useMemo(() => stored.goals ?? [], [stored.goals])
@@ -327,88 +306,23 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
 
           <div className="sheet-foot">
             {usesTables && exported && (
-              <div className="extras">
-                <div className="extras-block">
-                  <label className="check-label">
-                    <input
-                      type="checkbox"
-                      checked={useTalents}
-                      disabled={planned.talents === undefined}
-                      onChange={(e) => setStored({ ...stored, talents: e.target.checked })}
-                    />
-                    {isPlan ? 'Planned talents' : 'Talents'}{' '}
-                    <span className="muted">
-                      {planned.talents === undefined
-                        ? 'could not be read from the game'
-                        : talentSummary(snapshot.character.class, planned.talents)}
-                    </span>
-                  </label>
-                  {planned.talents !== undefined && !hasTalentData(snapshot.character.class) && (
-                    <p className="muted small">No talent data for this class yet.</p>
-                  )}
-                  {countedTalents.length > 0 && (
-                    <ul className={useTalents ? 'extras-list' : 'extras-list off'}>
-                      {countedTalents.map((t) => (
-                        <li key={`${t.tree}.${t.name}`} className={t.inactive ? 'off' : ''}>
-                          <span>
-                            {t.name} {t.rank}/{t.max}
-                          </span>
-                          <span className="muted">{t.inactive ? t.inactive : t.effects.join(', ')}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {planned.talents !== undefined && hasTalentData(snapshot.character.class) && (
-                    <p className="muted small">
-                      {countedTalents.length === 0 ? 'None of your talents change these numbers. ' : ''}
-                      Talents that only change abilities are not listed.
-                    </p>
-                  )}
-                </div>
-                <div className="extras-block">
-                  <label className="check-label">
-                    <input
-                      type="checkbox"
-                      checked={useBuffs}
-                      disabled={auras.length === 0}
-                      onChange={(e) => setStored({ ...stored, buffs: e.target.checked })}
-                    />
-                    {buffsChosen ? 'Chosen buffs' : 'Buffs at export'} <span className="muted">{auras.length === 0 ? 'none' : auras.length}</span>
-                  </label>
-                  {auras.length > 0 && (
-                    <ul className={useBuffs ? 'extras-list' : 'extras-list off'}>
-                      {auras.map((a, i) => {
-                        const id = a.id
-                        const on = id === undefined || !disabledAuras.includes(id)
-                        return (
-                          <li key={`${id ?? a.name}.${i}`} className={on && a.source !== 'none' ? '' : 'off'}>
-                            <label className="check-label">
-                              <input
-                                type="checkbox"
-                                checked={on && a.source !== 'none'}
-                                disabled={!useBuffs || a.source === 'none' || id === undefined}
-                                onChange={() => id !== undefined && toggleAura(id)}
-                              />
-                              {a.name}
-                            </label>
-                            <span className="muted">
-                              {a.source === 'none'
-                                ? 'no effect on these numbers known'
-                                : a.effects.join(', ') + (a.source === 'observed' ? ' (measured in game)' : '')}
-                            </span>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  )}
-                </div>
-              </div>
+              <p className="sheet-counted small">
+                Counting talents{' '}
+                <button type="button" className="link" onClick={() => onNavigate?.('talents')}>
+                  {planned.talents === undefined ? 'none read from the game' : talentSummary(snapshot.character.class, planned.talents)}
+                </button>{' '}
+                and{' '}
+                <button type="button" className="link" onClick={() => onNavigate?.('buffs')}>
+                  {auras.length} {auras.length === 1 ? 'buff' : 'buffs'}
+                </button>
+                . Change them on the Talents and Buffs tabs.
+              </p>
             )}
             {usesTables && !exported && hasSheet && (
               <>
                 <p className="notice small">
-                  This export has no talents or buffs. Update the addon to 0.1.4 and export again to have them
-                  counted one by one.
+                  This export has no talents or buffs. Update the addon and export again, or pick them on the Talents and
+                  Buffs tabs.
                 </p>
                 <label className="check-label">
                   <input
@@ -425,7 +339,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                 <>
                   Totals are level 60 base stats for your class and race plus item stats, with base stat tables
                   from <a href="https://github.com/wowsims/forever">WoWSims Forever</a>. Talent and buff amounts
-                  come from the same game data. Untick a buff to plan without it.
+                  come from the same game data.
                 </>
               ) : (
                 <>

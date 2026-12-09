@@ -53,6 +53,10 @@ describe("buff catalogue", () => {
     expect(pick("raid", "Mark of the Wild").id).toBe(9885);
     expect(pick("raid", "Power Word: Fortitude").id).toBe(10938);
     expect(exportedBuffIds(live)).toContain(9885);
+    // Find Minerals was up too, and changes nothing on the sheet: it is not tracked.
+    expect(live.auras?.some((x) => x.id === 2580)).toBe(true);
+    expect(exportedBuffIds(live)).not.toContain(2580);
+    expect(uncatalogued([2580, 460939])).toEqual([460939]);
     // Might of Stormwind is a world buff the catalogue does not have; it stays pickable from the export.
     expect(uncatalogued(exportedBuffIds(live))).toContain(460939);
   });
