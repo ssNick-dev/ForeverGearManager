@@ -117,7 +117,7 @@ describe('addon export into the importer', () => {
     const shown = runAddon(`
       SlashCmdList.FOREVERGEAREXPORT()
       for _, frame in ipairs(MOCK_FRAMES) do
-        if type(frame.text) == "string" and frame.text:sub(1, 5) == "WIM1:" then return frame.text end
+        if type(frame.text) == "string" and frame.text:sub(1, 5) == "FGM1:" then return frame.text end
       end
       return "not shown"
     `)
@@ -139,6 +139,21 @@ describe('other import paths', () => {
     expect(() => parseImport('hello')).toThrow(ImportError)
     expect(() => parseImport('WIM1:{"v":1,"char')).toThrow(/cut off/)
     expect(() => parseImport('WIM1:{"v":2}')).toThrow(/version 2/)
+  })
+
+  it('exports with the FGM1: prefix', () => {
+    expect(runAddon(withBank).startsWith('FGM1:')).toBe(true)
+    expect(sampleExport().startsWith('FGM1:')).toBe(true)
+  })
+
+  it('still reads exports made with the old WIM1: prefix', () => {
+    const current = runAddon(withBank)
+    const old = 'WIM1:' + current.slice(5)
+    expect(parseImport(old, 1)).toEqual(parseImport(current, 1))
+  })
+
+  it('names the FGM1: prefix when the text is not an export', () => {
+    expect(() => parseImport('hello')).toThrow(/FGM1:/)
   })
 
   it('parses the built-in sample', () => {

@@ -91,5 +91,5 @@ export function sampleExport(nowSeconds = Math.floor(Date.now() / 1000)): string
     bags: BAGS.map((row, i) => record(row, { bag: 0, slot: i + 1 })),
     bank: BANK.map((row, i) => record(row, { bag: -1, slot: i + 1 })),
   }
-  return 'WIM1:' + JSON.stringify(data)
+  return 'FGM1:' + JSON.stringify(data)
 }
