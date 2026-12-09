@@ -46,7 +46,7 @@ shows the model, with the gear from your last export and a default face, and say
 
 ## Blizzard API terms
 
-The Worker is written to follow the [Blizzard Developer API Terms of Use](https://www.blizzard.com/en-us/legal/a2989b50-5f16-43b1-abec-2ae17cc09dd6/blizzard-developer-api-terms-of-use):
+The Worker is written to follow the Blizzard Developer API Terms of Use (shown when you create an API client at [develop.battle.net](https://develop.battle.net)):
 
 - **Key stays secret (2.12):** only in the Worker's encrypted secrets, never in the site or the repository.
 - **Call limit (2.17):** at most `BLIZZARD_HOURLY_CAP` Blizzard calls per hour per Worker instance (default 3,000, far below 36,000), and answers are cached so repeat views cost no calls.
