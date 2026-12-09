@@ -1,20 +1,27 @@
 import { useMemo, useState } from 'react'
-import { ago, formatStat } from '../lib/format'
+import { formatStat } from '../lib/format'
 import { orderStatKeys, QUALITY_NAMES, SLOT_ORDER, statLabel, statShort } from '../lib/stats'
-import { LOCATION_LABEL, LOCATIONS, type ItemInstance, type Location, type Snapshot } from '../lib/types'
+import { LOCATION_LABEL, type ItemInstance, type Snapshot } from '../lib/types'
 import { ItemIcon, ItemTile } from './ItemTile'
 import { ItemTooltip } from './ItemTooltip'
 
 type View = 'tiles' | 'table'
 
 const BASE_SORTS = [
-  ['slot', 'Slot'],
+  ['ilvl', 'Item level'],
   ['name', 'Name'],
   ['quality', 'Quality'],
-  ['ilvl', 'Item level'],
 ] as const
 
+/** Where an item lives matters little: bags and bank form one stored pool. */
+type Pool = 'equipped' | 'stored'
+const POOLS: Pool[] = ['equipped', 'stored']
+const POOL_LABEL: Record<Pool, string> = { equipped: 'Equipped', stored: 'Stored' }
+const poolOf = (item: ItemInstance): Pool => (item.location === 'equipped' ? 'equipped' : 'stored')
+
 const OTHER = 'Other items'
+
+const isGear = (item: ItemInstance) => item.slot !== null && item.slot !== 'Ammo'
 
 function slotRank(item: ItemInstance): number {
   const index = item.slot ? SLOT_ORDER.indexOf(item.slot) : -1
@@ -35,16 +42,16 @@ function compare(a: ItemInstance, b: ItemInstance, sort: string, descending: boo
 
 export function Inventory({ snapshot }: { snapshot: Snapshot }) {
   const [search, setSearch] = useState('')
-  const [locations, setLocations] = useState<Set<Location>>(new Set(LOCATIONS))
+  const [locations, setLocations] = useState<Set<Pool>>(new Set(POOLS))
   const [slot, setSlot] = useState('')
   const [minQuality, setMinQuality] = useState(0)
-  const [gearOnly, setGearOnly] = useState(false)
-  const [sort, setSort] = useState('slot')
-  const [descending, setDescending] = useState(false)
+  const [sort, setSort] = useState('ilvl')
+  const [descending, setDescending] = useState(true)
   const [view, setView] = useState<View>('tiles')
   const [hover, setHover] = useState<{ item: ItemInstance; anchor: DOMRect } | null>(null)
 
-  const items = snapshot.items
+  // Gear only: consumables, reagents and quest items are not tracked.
+  const items = useMemo(() => snapshot.items.filter(isGear), [snapshot.items])
   const statKeys = useMemo(() => orderStatKeys(items.flatMap((i) => Object.keys(i.stats))), [items])
   const slots = useMemo(
     () => SLOT_ORDER.filter((name) => items.some((i) => i.slot === name)),
@@ -64,17 +71,16 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean)
     return items
       .filter((item) => {
-        if (!locations.has(item.location)) return false
+        if (!locations.has(poolOf(item))) return false
         if (slot && item.slot !== slot) return false
         if (item.quality < minQuality) return false
-        if (gearOnly && !item.slot) return false
         if (sortIsStat && !(sort in item.stats)) return false
         if (words.length === 0) return true
         const haystack = [item.name, item.slot ?? '', ...Object.keys(item.stats).map(statLabel)].join(' ').toLowerCase()
         return words.every((word) => haystack.includes(word))
       })
       .sort((a, b) => compare(a, b, sort, descending))
-  }, [items, locations, slot, minQuality, gearOnly, search, sort, descending, sortIsStat])
+  }, [items, locations, slot, minQuality, search, sort, descending, sortIsStat])
 
   function chooseSort(next: string) {
     if (next === sort) {
@@ -86,7 +92,7 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
     setDescending(next !== 'name' && next !== 'slot')
   }
 
-  function toggleLocation(location: Location) {
+  function toggleLocation(location: Pool) {
     const next = new Set(locations)
     if (next.has(location)) next.delete(location)
     else next.add(location)
@@ -97,7 +103,7 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
     setHover(item && anchor ? { item, anchor } : null)
 
   const filtersActive =
-    search !== '' || slot !== '' || minQuality > 0 || gearOnly || locations.size !== LOCATIONS.length
+    search !== '' || slot !== '' || minQuality > 0 || locations.size !== POOLS.length
 
   return (
     <div className="inventory">
@@ -111,15 +117,16 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
           aria-label="Search items"
         />
         <div className="chips" role="group" aria-label="Location">
-          {LOCATIONS.map((location) => (
+          {POOLS.map((pool) => (
             <button
-              key={location}
-              className={locations.has(location) ? 'chip on' : 'chip'}
-              aria-pressed={locations.has(location)}
-              onClick={() => toggleLocation(location)}
+              key={pool}
+              className={locations.has(pool) ? 'chip on' : 'chip'}
+              aria-pressed={locations.has(pool)}
+              onClick={() => toggleLocation(pool)}
+              title={pool === 'stored' ? 'Bags and bank together' : undefined}
             >
-              {LOCATION_LABEL[location]}
-              <span className="chip-count">{items.filter((i) => i.location === location).length}</span>
+              {POOL_LABEL[pool]}
+              <span className="chip-count">{items.filter((i) => poolOf(i) === pool).length}</span>
             </button>
           ))}
         </div>
@@ -137,11 +144,26 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
             </option>
           ))}
         </select>
-        <label className="check-label">
-          <input type="checkbox" checked={gearOnly} onChange={(e) => setGearOnly(e.target.checked)} />
-          Gear only
-        </label>
+      </div>
 
+      <div className="result-line">
+        <span className="result-count">
+          {filtered.length} of {items.length} items
+          {sortIsStat && ` · showing only items with ${statLabel(sort)}`}
+          {filtersActive && (
+            <button
+              className="link"
+              onClick={() => {
+                setSearch('')
+                setSlot('')
+                setMinQuality(0)
+                  setLocations(new Set(POOLS))
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </span>
         <div className="toolbar-right">
           <label className="sort-label">
             Sort
@@ -181,32 +203,11 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
         </div>
       </div>
 
-      <div className="result-line">
-        {filtered.length} of {items.length} items
-        {sortIsStat && ` · showing only items with ${statLabel(sort)}`}
-        {filtersActive && (
-          <button
-            className="link"
-            onClick={() => {
-              setSearch('')
-              setSlot('')
-              setMinQuality(0)
-              setGearOnly(false)
-              setLocations(new Set(LOCATIONS))
-            }}
-          >
-            Clear filters
-          </button>
-        )}
-      </div>
-
       {filtered.length === 0 ? (
         <p className="empty-note">No items match these filters.</p>
       ) : view === 'tiles' ? (
         <TileView
-          snapshot={snapshot}
           items={filtered}
-          groupBySlot={sort === 'slot'}
           badgeStat={sortIsStat ? sort : undefined}
           onHover={onHover}
         />
@@ -228,43 +229,37 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
 }
 
 interface TileViewProps {
-  snapshot: Snapshot
   items: ItemInstance[]
-  groupBySlot: boolean
   badgeStat?: string
   onHover: (item: ItemInstance | null, anchor?: DOMRect) => void
 }
 
-function TileView({ snapshot, items, groupBySlot, badgeStat, onHover }: TileViewProps) {
+/** One row per slot, the way DIM lays out a bucket: what is worn first, then
+    everything stored, in the chosen sort order. */
+function TileView({ items, badgeStat, onHover }: TileViewProps) {
+  const rows = new Map<string, ItemInstance[]>()
+  for (const name of [...SLOT_ORDER, OTHER]) rows.set(name, [])
+  for (const item of items) (rows.get(item.slot ?? OTHER) ?? rows.get(OTHER)!).push(item)
   return (
-    <div className="locations">
-      {LOCATIONS.map((location) => {
-        const here = items.filter((i) => i.location === location)
-        if (here.length === 0) return null
-        const groups = new Map<string, ItemInstance[]>()
-        for (const item of here) {
-          const key = groupBySlot ? (item.slot ?? OTHER) : ''
-          groups.set(key, [...(groups.get(key) ?? []), item])
-        }
+    <div className="panel slot-rows">
+      {[...rows.entries()].map(([name, row]) => {
+        if (row.length === 0) return null
+        const worn = row.filter((i) => i.location === 'equipped')
+        const stored = row.filter((i) => i.location !== 'equipped')
         return (
-          <section key={location} className="panel location">
-            <header className="panel-head">
-              <h2>{LOCATION_LABEL[location]}</h2>
-              <span className="muted">
-                {here.length} items
-                {location === 'bank' && ` · scanned ${ago(snapshot.bankScannedAt)}`}
-              </span>
+          <section key={name} className="slot-row">
+            <header className="slot-row-head">
+              <span className="slot-row-name">{name}</span>
+              <span className="slot-row-count">{row.length}</span>
             </header>
-            <div className={groupBySlot ? 'slot-groups' : ''}>
-              {[...groups.entries()].map(([name, group]) => (
-                <div key={name} className="slot-group">
-                  {name && <div className="slot-name">{name}</div>}
-                  <div className="tiles">
-                    {group.map((item) => (
-                      <ItemTile key={item.uid} item={item} badgeStat={badgeStat} onHover={onHover} />
-                    ))}
-                  </div>
-                </div>
+            <div className={worn.length ? 'slot-worn' : 'slot-worn none'}>
+              {worn.map((item) => (
+                <ItemTile key={item.uid} item={item} badgeStat={badgeStat} onHover={onHover} />
+              ))}
+            </div>
+            <div className="tiles">
+              {stored.map((item) => (
+                <ItemTile key={item.uid} item={item} badgeStat={badgeStat} onHover={onHover} />
               ))}
             </div>
           </section>

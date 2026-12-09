@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AddonCheck } from './components/AddonCheck'
+import { Crest, Icon } from './components/Icons'
 import { ImportDialog } from './components/ImportDialog'
 import { Inventory } from './components/Inventory'
 import { SetBuilder } from './components/SetBuilder'
@@ -10,6 +11,12 @@ import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
 type Screen = 'inventory' | 'builder' | 'check'
+
+const SCREENS: { id: Screen; label: string; icon: 'inventory' | 'builder' | 'check'; blurb: string }[] = [
+  { id: 'inventory', label: 'Inventory', icon: 'inventory', blurb: 'Everything this character owns, worn or stored.' },
+  { id: 'builder', label: 'Set builder', icon: 'builder', blurb: 'Swap gear slot by slot and see the character sheet change.' },
+  { id: 'check', label: 'Addon check', icon: 'check', blurb: 'What the export addon could read from the game.' },
+]
 
 const ACTIVE_KEY = 'wim.activeCharacter'
 
@@ -73,49 +80,42 @@ export default function App() {
 
   if (snapshots === null) return null
 
+  const page = active ? SCREENS.find((s) => s.id === screen) ?? SCREENS[0] : null
+  const others = latest.filter((s) => s !== active)
+
   return (
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">WIM</span>
-          <span className="brand-sub">WoW Forever gear manager</span>
-        </div>
-
-        <button className="primary wide" onClick={() => setImporting(true)}>
-          Import
-        </button>
-
-        <div className="side-section">
-          <div className="side-title">Characters</div>
-          {latest.length === 0 && <p className="muted small">None yet.</p>}
-          {latest.map((snapshot) => (
-            <button
-              key={snapshot.character.key}
-              className={snapshot === active ? 'character on' : 'character'}
-              onClick={() => select(snapshot.character.key)}
-            >
-              <span className="character-name" style={{ color: CLASS_COLORS[snapshot.character.class ?? ''] }}>
-                {snapshot.character.name}
-              </span>
-              <span className="muted small">
-                {[snapshot.character.level && `Level ${snapshot.character.level}`, snapshot.character.raceName, snapshot.character.className]
-                  .filter(Boolean)
-                  .join(' ')}
-              </span>
-            </button>
-          ))}
+          <Crest size={42} />
+          <div className="brand-text">
+            <span className="brand-mark">WIM</span>
+            <span className="brand-sub">WoW Forever gear manager</span>
+          </div>
         </div>
 
         {active && (
-          <div className="side-section">
-            <div className="side-title">Data age</div>
+          <div className="character-card">
+            <div className="character-main">
+              <ClassCrest snapshot={active} />
+              <div className="character-text">
+                <span className="character-name" style={{ color: CLASS_COLORS[active.character.class ?? ''] }}>
+                  {active.character.name}
+                </span>
+                <span className="character-meta">{describe(active)}</span>
+              </div>
+            </div>
             <dl className="ages">
-              <dt>Gear and bags</dt>
-              <dd>{ago(active.exportedAt)}</dd>
-              <dt>Bank</dt>
-              <dd className={active.bankScannedAt ? '' : 'warn-text'}>
-                {active.bankScannedAt ? ago(active.bankScannedAt) : 'not scanned'}
-              </dd>
+              <div>
+                <dt>Gear and bags</dt>
+                <dd>{ago(active.exportedAt)}</dd>
+              </div>
+              <div>
+                <dt>Bank</dt>
+                <dd className={active.bankScannedAt ? '' : 'warn-text'}>
+                  {active.bankScannedAt ? ago(active.bankScannedAt) : 'not scanned'}
+                </dd>
+              </div>
             </dl>
             {active.pending > 0 && (
               <p className="warn-text small">{active.pending} items were still loading. Export again in game.</p>
@@ -123,21 +123,47 @@ export default function App() {
           </div>
         )}
 
-        <nav className="side-section">
+        {others.length > 0 && (
+          <div className="side-section">
+            <div className="side-title">Switch character</div>
+            {others.map((snapshot) => (
+              <button key={snapshot.character.key} className="character" onClick={() => select(snapshot.character.key)}>
+                <ClassCrest snapshot={snapshot} small />
+                <span className="character-text">
+                  <span className="character-name" style={{ color: CLASS_COLORS[snapshot.character.class ?? ''] }}>
+                    {snapshot.character.name}
+                  </span>
+                  <span className="character-meta">{describe(snapshot)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <nav className="side-section" aria-label="Screens">
           <div className="side-title">Screens</div>
-          <button className={screen === 'inventory' ? 'nav on' : 'nav'} onClick={() => setScreen('inventory')}>
-            Inventory
-          </button>
-          <button className={screen === 'builder' ? 'nav on' : 'nav'} onClick={() => setScreen('builder')} disabled={!active}>
-            Set builder
-          </button>
+          {SCREENS.map((s) => (
+            <button
+              key={s.id}
+              className={page?.id === s.id ? 'nav on' : 'nav'}
+              aria-current={page?.id === s.id ? 'page' : undefined}
+              onClick={() => setScreen(s.id)}
+              disabled={!active}
+            >
+              <Icon name={s.icon} />
+              {s.label}
+            </button>
+          ))}
           <button className="nav" disabled>
-            Optimizer <span className="soon">next</span>
-          </button>
-          <button className={screen === 'check' ? 'nav on' : 'nav'} onClick={() => setScreen('check')} disabled={!active}>
-            Addon check
+            <Icon name="optimizer" />
+            Optimizer <span className="soon">Soon</span>
           </button>
         </nav>
+
+        <button className="primary wide import-button" onClick={() => setImporting(true)}>
+          <Icon name="import" />
+          Import character
+        </button>
 
         <div className="side-foot">
           {active &&
@@ -152,7 +178,7 @@ export default function App() {
                 </button>
               </span>
             ) : (
-              <button className="link" onClick={() => setConfirmingRemove(true)}>
+              <button className="link quiet" onClick={() => setConfirmingRemove(true)}>
                 Remove this character
               </button>
             ))}
@@ -162,19 +188,43 @@ export default function App() {
 
       <main className="main">
         {storageError && <p className="banner">{storageError}</p>}
-        {!active ? (
-          <Welcome onImport={() => setImporting(true)} onSample={() => accept(parseImport(sampleExport()))} />
-        ) : screen === 'check' ? (
-          <AddonCheck snapshot={active} />
-        ) : screen === 'builder' ? (
-          <SetBuilder key={active.uid} snapshot={active} />
-        ) : (
-          <Inventory key={active.uid} snapshot={active} />
+        {page && (
+          <header className="page-head">
+            <div>
+              <h1>{page.label}</h1>
+              <p className="page-sub">{page.blurb}</p>
+            </div>
+          </header>
         )}
+        <div className="page-body" key={`${screen}-${active?.uid ?? ''}`}>
+          {!active ? (
+            <Welcome onImport={() => setImporting(true)} onSample={() => accept(parseImport(sampleExport()))} />
+          ) : screen === 'check' ? (
+            <AddonCheck snapshot={active} />
+          ) : screen === 'builder' ? (
+            <SetBuilder key={active.uid} snapshot={active} />
+          ) : (
+            <Inventory key={active.uid} snapshot={active} />
+          )}
+        </div>
       </main>
 
       {importing && <ImportDialog onImport={accept} onClose={() => setImporting(false)} />}
     </div>
+  )
+}
+
+function describe(snapshot: Snapshot): string {
+  const c = snapshot.character
+  return [c.level && `Level ${c.level}`, c.raceName, c.className].filter(Boolean).join(' ')
+}
+
+function ClassCrest({ snapshot, small }: { snapshot: Snapshot; small?: boolean }) {
+  const color = CLASS_COLORS[snapshot.character.class ?? ''] ?? '#d8b45a'
+  return (
+    <span className={small ? 'class-crest small' : 'class-crest'} style={{ ['--class' as string]: color }} aria-hidden="true">
+      {snapshot.character.name.slice(0, 1)}
+    </span>
   )
 }
 
