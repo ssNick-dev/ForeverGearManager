@@ -36,7 +36,10 @@ export function ImportDialog({ onImport, onClose }: Props) {
         </header>
 
         <ol className="steps">
-          <li>Open your bank once so the addon can record it.</li>
+          <li>
+            Install the <a href="./ForeverGearExport.zip">Forever Gear Export addon</a> if you have not yet.
+          </li>
+          <li>Open your bank, and keep it open.</li>
           <li>
             Type <code>/fge</code> in chat and press Ctrl+C in the window that opens.
           </li>

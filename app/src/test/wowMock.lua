@@ -27,7 +27,7 @@ NUM_BAG_SLOTS = 4
 NUM_BANKBAGSLOTS = 7
 BANK_CONTAINER = -1
 WOW_PROJECT_ID = 18
-Enum = { BagIndex = { Backpack = 0, Bank = -1 } }
+Enum = { BagIndex = { Backpack = 0, Bank = -1 }, PlayerInteractionType = { Banker = 8 } }
 
 function GetBuildInfo() return "1.60.1", "71139", "Dec 1 2026", 16001 end
 function UnitName() return "Tester" end
@@ -65,6 +65,8 @@ C_TooltipInfo = {
 C_Container = {
   GetContainerNumSlots = function(bag) return BAGS[bag] and 16 or 0 end,
   GetContainerItemInfo = function(bag, slot)
+    -- Like the game, bank slots read as empty unless the bank is open.
+    if bag == -1 and not MOCK_BANK_OPEN then return nil end
     local id = BAGS[bag] and BAGS[bag][slot]
     if not id then return nil end
     return { hyperlink = link(id), stackCount = id == 13446 and 5 or 1 }
@@ -82,8 +84,11 @@ function CreateFrame()
   return setmetatable(frame, frameMeta)
 end
 
-function MOCK_FIRE(event)
+function MOCK_FIRE(event, ...)
+  local banker = select(1, ...) == 8
+  if event == "BANKFRAME_OPENED" or (event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" and banker) then MOCK_BANK_OPEN = true end
+  if event == "BANKFRAME_CLOSED" or (event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" and banker) then MOCK_BANK_OPEN = false end
   for _, frame in ipairs(MOCK_FRAMES) do
-    if frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event) end
+    if frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event, ...) end
   end
 end

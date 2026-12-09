@@ -182,7 +182,8 @@ function Welcome({ onImport, onSample }: { onImport: () => void; onSample: () =>
       <p>Bring in a character from WoW Forever to see everything it owns, equipped, in bags and in the bank.</p>
       <ol className="steps">
         <li>
-          Copy the <code>ForeverGearExport</code> folder into <code>Interface/AddOns</code> and restart the game.
+          <a href="./ForeverGearExport.zip">Download the addon</a>, unzip it into <code>Interface/AddOns</code> and
+          restart the game.
         </li>
         <li>Open your bank once so the addon can record it.</li>
         <li>

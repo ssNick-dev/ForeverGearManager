@@ -888,3 +888,8 @@ table {
   border-radius: 4px;
   background: linear-gradient(145deg, #1d1a17, #0b0a09);
 }
+
+.panel a:not([class]),
+.dialog a:not([class]) {
+  color: var(--gold-soft);
+}

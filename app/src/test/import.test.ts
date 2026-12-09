@@ -61,6 +61,36 @@ describe('addon export into the importer', () => {
     expect(snapshot.bankScannedAt).toBeUndefined()
   })
 
+  it('keeps the remembered bank after the bank is closed', () => {
+    const text = runAddon(`
+      MOCK_FIRE("BANKFRAME_OPENED")
+      MOCK_FIRE("BANKFRAME_CLOSED")
+      SlashCmdList.FOREVERGEAREXPORT()
+      return ForeverGearExportDB.chars["Tester@Normal"].export
+    `)
+    const [snapshot] = parseImport(text)
+    expect(snapshot.items.filter((i) => i.location === 'bank')).toHaveLength(1)
+  })
+
+  it('records the bank when only the modern banker event fires', () => {
+    const text = runAddon(`
+      MOCK_FIRE("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 8)
+      SlashCmdList.FOREVERGEAREXPORT()
+      return ForeverGearExportDB.chars["Tester@Normal"].export
+    `)
+    const [snapshot] = parseImport(text)
+    expect(snapshot.items.filter((i) => i.location === 'bank')).toHaveLength(1)
+  })
+
+  it('ignores interaction events that are not the banker', () => {
+    const text = runAddon(`
+      MOCK_FIRE("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 5)
+      SlashCmdList.FOREVERGEAREXPORT()
+      return ForeverGearExportDB.chars["Tester@Normal"].export
+    `)
+    expect(parseImport(text)[0].bankScannedAt).toBeUndefined()
+  })
+
   it('shows the export in the window', () => {
     const shown = runAddon(`
       SlashCmdList.FOREVERGEAREXPORT()
