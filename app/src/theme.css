@@ -596,7 +596,6 @@ select:focus,
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
 }
 
@@ -1360,10 +1359,6 @@ table {
 /* Laid out like the in-game character sheet: gear down both sides with
    the weapons between them, and the stats in one panel on the right. The
    list of owned items for a slot slides in from the right. */
-.builder {
-  transition: padding-right 240ms var(--ease);
-}
-
 .builder-bar {
   display: flex;
   align-items: center;
@@ -1407,26 +1402,66 @@ table {
   display: block;
 }
 
-/* On a wide screen the stat priorities sit beside the sheet, not under it. */
-@media (min-width: 1500px) {
-  .builder:not(.picking) .builder-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
-    gap: 28px;
-    align-items: start;
-  }
-  .builder:not(.picking) .builder-side {
-    padding-top: 8px;
-  }
+/* Three columns that never change size: stat priorities on the left, the
+   gear in the centre, the stat panel on the right. Picking an item swaps the
+   left column for the item list, so nothing else moves. */
+.sheet,
+.sheet-body {
+  display: contents;
 }
 
-.sheet-body {
+.builder-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 24px;
+  grid-template-columns: clamp(280px, 21vw, 340px) minmax(0, 1fr) clamp(260px, 20vw, 300px);
+  grid-template-areas:
+    'side doll stats'
+    'foot foot foot';
+  gap: 0 24px;
   align-items: start;
-  max-width: 1180px;
-  padding: 8px 0 16px;
+  padding-top: 8px;
+}
+
+.builder-side {
+  grid-area: side;
+  position: relative;
+  min-height: 560px;
+}
+
+.sheet-doll {
+  grid-area: doll;
+}
+
+.stat-panel {
+  grid-area: stats;
+}
+
+.sheet-foot {
+  grid-area: foot;
+  margin-top: 16px;
+}
+
+.bar-status {
+  min-width: 190px;
+}
+
+.bar-notice {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.builder-bar {
+  flex-wrap: nowrap;
+  min-height: 36px;
+}
+
+.builder-bar > * {
+  flex: none;
+}
+
+.builder-bar > .bar-notice {
+  flex: 0 1 auto;
 }
 
 .sheet-doll {
@@ -1579,20 +1614,17 @@ a.option {
 .doll-name {
   font-size: 14px;
   font-weight: 500;
-  line-height: 1.25;
-  white-space: nowrap;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
   max-width: 100%;
 }
 
 .doll-slot.bottom .doll-name {
   font-size: 12.5px;
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
 }
 
 .doll-label,
@@ -1693,7 +1725,6 @@ a.option {
 }
 
 .sheet-foot {
-  max-width: 1180px;
   padding: 14px 0 6px;
   border-top: 1px solid var(--line);
   color: var(--muted);
@@ -1759,8 +1790,24 @@ a.option {
 }
 
 @media (min-width: 1200px) {
-  .builder.picking {
-    padding-right: 400px;
+  .picker {
+    position: absolute;
+    inset: 0 0 auto 0;
+    width: auto;
+    height: 560px;
+    max-height: calc(100vh - 190px);
+    min-height: 320px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    box-shadow: none;
+    transform: none;
+    transition: none;
+  }
+  .picking .picker {
+    transition: none;
+  }
+  .picking .goals {
+    visibility: hidden;
   }
 }
 
@@ -1847,8 +1894,7 @@ a.option {
 
 /* Baselines sit under the sheet. */
 .builder-side > .panel:not(.picker) {
-  max-width: 560px;
-  margin-top: 18px;
+  margin-top: 0;
 }
 
 .baseline {
@@ -1920,9 +1966,27 @@ a.option {
 
 /* ---------- Responsive ---------- */
 
-@media (max-width: 1100px) {
-  .sheet-body {
-    grid-template-columns: 1fr;
+@media (max-width: 1199px) {
+  .builder-grid {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-areas:
+      'doll stats'
+      'side side'
+      'foot foot';
+    gap: 16px 24px;
+  }
+  .builder-side {
+    min-height: 0;
+  }
+  .builder-bar {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 900px) {
+  .builder-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'doll' 'stats' 'side' 'foot';
   }
 }
 
@@ -2608,4 +2672,82 @@ tr.dim {
 .sheet-counted {
   margin: 0 0 8px;
   color: var(--muted);
+}
+
+/* ---------- Nothing jumps ---------- */
+
+/* Room for the scrollbar is always kept, so a page growing past the screen
+   does not push everything sideways. */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* Header buttons keep their place when the text beside them changes length. */
+.talent-head {
+  flex-wrap: nowrap;
+}
+
+.talent-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.talent-actions {
+  flex: none;
+}
+
+/* New stat rows are added under the "Add a stat" box, which stays put. */
+.goals {
+  display: flex;
+  flex-direction: column;
+}
+
+.goals > .goal {
+  order: 1;
+}
+
+.goals > .link {
+  order: 2;
+  align-self: flex-start;
+  margin-top: 8px;
+}
+
+.result-count {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .talent-head {
+    flex-wrap: wrap;
+  }
+}
+
+.count-num {
+  display: inline-block;
+  min-width: 132px;
+}
+
+/* Two lines are kept for the note, so a longer one does not push the page down. */
+.talent-head p {
+  min-height: 3.1em;
+  margin-bottom: 0;
+}
+
+.builder-side .goals {
+  margin-top: 0;
+}
+
+/* Gear rows keep one height whether a name takes one line or two. */
+.doll-column .doll-slot {
+  min-height: 52px;
+}
+
+@media (min-width: 1200px) {
+  .picker .panel-head {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .picker .sort-label select {
+    max-width: 150px;
+  }
 }

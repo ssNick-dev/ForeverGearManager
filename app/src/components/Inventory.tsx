@@ -149,7 +149,9 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
 
       <div className="result-line">
         <span className="result-count">
-          {filtered.length} of {items.length} items
+          <span className="count-num">
+            {filtered.length} of {items.length} items
+          </span>
           {sortIsStat && ` · showing only items with ${statLabel(sort)}`}
           {filtersActive && (
             <button
