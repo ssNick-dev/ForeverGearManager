@@ -5,7 +5,7 @@ import {
   auraModifiers, emptyModifiers, mergeModifiers, resolveAuras, resolveTalents, talentModifiers, type Modifiers,
 } from './modifiers'
 import { RULES } from './rules'
-import { fromEnchant } from '../lib/stats'
+import { enchantStats } from '../lib/stats'
 import type { ItemInstance, Snapshot } from '../lib/types'
 
 export interface SetSlot {
@@ -91,7 +91,7 @@ export function offHandBlocked(set: GearSet, byUid: Map<string, ItemInstance>): 
 
 /** Enchant stats, worked out from the tooltip for snapshots imported before they were stored. */
 export function enchantStatsOf(item: ItemInstance): Record<string, number> {
-  return item.enchantStats ?? fromEnchant(item.tip)
+  return item.enchantStats ?? enchantStats(item.link, item.tip)
 }
 
 export function gearTotals(set: GearSet, byUid: Map<string, ItemInstance>): Record<string, number> {
