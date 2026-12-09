@@ -2,17 +2,8 @@
 // does not depend on the addon. The Armory shows a character without buffs
 // but with talents, so the app's side is base + items + enchants + talents.
 //
-// Numbers reach the app in one of two ways, and neither is ever guessed:
-// typed in by the player from their Armory page, or pasted as the JSON the
-// Blizzard profile API returns (GET /profile/wow/character/{name}/statistics,
-// namespace profile-forever-{region}). The API needs a client secret, so a
-// static site cannot call it directly.
-//
-// The JSON field names below are the ones Blizzard documents for the WoW
-// Classic character statistics resource
-// (https://community.developer.battle.net/documentation/world-of-warcraft-classic/profile-apis).
-// They have not yet been confirmed against a real Forever response; a field
-// that is missing or shaped differently is skipped, never filled in.
+// The numbers are typed in by the player from their Armory page, never
+// guessed and never fetched.
 
 import { equippedSet, statLines } from './sets'
 import type { Check } from './validate'
@@ -37,39 +28,6 @@ export const ARMORY_STATS: { stat: string; label: string; unit: '' | '%' }[] = [
 
 /** An Armory value as entered: the text is kept so its precision is known. */
 export type ArmoryValues = Record<string, string>
-
-/** [stat, path to a number in the API response]. effective wins over a bare number. */
-const API_FIELDS: [string, string[]][] = [
-  ['health', ['health']],
-  ['strength', ['strength', 'effective']],
-  ['agility', ['agility', 'effective']],
-  ['stamina', ['stamina', 'effective']],
-  ['intellect', ['intellect', 'effective']],
-  ['spirit', ['spirit', 'effective']],
-  ['crit', ['melee_crit', 'value']],
-  ['armor', ['armor', 'effective']],
-  ['attackPower', ['attack_power']],
-  ['defense', ['defense', 'effective']],
-  ['dodge', ['dodge', 'value']],
-  ['parry', ['parry', 'value']],
-  ['block', ['block', 'value']],
-]
-
-/**
- * Reads the statistics JSON of the Blizzard profile API. Returns only the
- * stats found as numbers; throws when the text is not JSON at all.
- */
-export function parseArmoryJson(text: string): ArmoryValues {
-  const data = JSON.parse(text) as unknown
-  const out: ArmoryValues = {}
-  if (!data || typeof data !== 'object') return out
-  for (const [stat, path] of API_FIELDS) {
-    let node: unknown = data
-    for (const key of path) node = node && typeof node === 'object' ? (node as Record<string, unknown>)[key] : undefined
-    if (typeof node === 'number' && Number.isFinite(node)) out[stat] = String(Math.round(node * 100) / 100)
-  }
-  return out
-}
 
 function decimals(text: string): number {
   const dot = text.indexOf('.')

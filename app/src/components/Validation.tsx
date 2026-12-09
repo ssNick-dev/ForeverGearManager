@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ARMORY_STATS, armoryChecks, parseArmoryJson, type ArmoryValues } from '../engine/armory'
+import { ARMORY_STATS, armoryChecks, type ArmoryValues } from '../engine/armory'
 import { exportedModifiers, summarize, validateSnapshot, type Check, type CheckGroup } from '../engine/validate'
 import type { Snapshot } from '../lib/types'
 
@@ -122,7 +122,6 @@ function readArmory(key: string): ArmoryValues {
 function Armory({ snapshot }: { snapshot: Snapshot }) {
   const key = snapshot.character.key
   const [values, setValues] = useState<ArmoryValues>(() => readArmory(key))
-  const [pasteError, setPasteError] = useState<string | null>(null)
   const checks = useMemo(() => armoryChecks(snapshot, values), [snapshot, values])
   const byStat = new Map(checks.map((c) => [c.stat, c]))
   const matched = checks.filter((c) => c.status === 'match').length
@@ -133,20 +132,6 @@ function Armory({ snapshot }: { snapshot: Snapshot }) {
       localStorage.setItem(ARMORY_KEY + key, JSON.stringify(next))
     } catch {
       // Remembering the numbers is a convenience only.
-    }
-  }
-
-  function paste(text: string) {
-    if (!text.trim()) return
-    try {
-      const found = parseArmoryJson(text)
-      if (Object.keys(found).length === 0) setPasteError('No stats found in that JSON.')
-      else {
-        setPasteError(null)
-        update({ ...values, ...found })
-      }
-    } catch {
-      setPasteError('That is not JSON. Type the numbers in instead.')
     }
   }
 
@@ -195,11 +180,6 @@ function Armory({ snapshot }: { snapshot: Snapshot }) {
           })}
         </tbody>
       </table>
-      <p className="muted small">
-        Or paste the character statistics JSON from the Blizzard profile API:{' '}
-        <input className="armory-paste" aria-label="Armory statistics JSON" placeholder="{ … }" value="" onChange={(e) => paste(e.target.value)} />
-        {pasteError && <span className="warn-text"> {pasteError}</span>}
-      </p>
     </section>
   )
 }

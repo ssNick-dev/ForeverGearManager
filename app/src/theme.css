@@ -1609,12 +1609,3 @@ tr.dim {
 .upgrade-table th.num {
   text-align: right;
 }
-
-.armory-paste {
-  width: 160px;
-  background: var(--inset);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 2px 6px;
-  color: var(--text);
-}

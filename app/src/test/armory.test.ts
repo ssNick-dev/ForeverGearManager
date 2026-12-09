@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { armoryChecks, parseArmoryJson } from '../engine/armory'
+import { armoryChecks } from '../engine/armory'
 import { parseImport } from '../lib/importer'
 import type { Snapshot, TalentPoint } from '../lib/types'
 
@@ -41,17 +41,5 @@ describe('Armory comparison', () => {
 
   it('skips blanks and text that is not a number', () => {
     expect(armoryChecks(load(), { strength: '', agility: 'n/a' })).toEqual([])
-  })
-
-  it('reads the profile API statistics shape and skips what it does not find', () => {
-    const json = JSON.stringify({
-      health: 6029,
-      strength: { base: 117, effective: 260 },
-      agility: { base: 85, effective: 114 },
-      melee_crit: { rating: 42, rating_bonus: 3, value: 13.7 },
-      stamina: 'unexpected',
-    })
-    expect(parseArmoryJson(json)).toEqual({ health: '6029', strength: '260', agility: '114', crit: '13.7' })
-    expect(() => parseArmoryJson('not json')).toThrow()
   })
 })
