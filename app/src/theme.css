@@ -1680,3 +1680,14 @@ tr.dim {
     grid-template-columns: 1fr;
   }
 }
+
+/* Privacy page */
+.privacy {
+  max-width: 760px;
+}
+.privacy h2 {
+  margin-top: 20px;
+}
+.privacy ul {
+  padding-left: 20px;
+}

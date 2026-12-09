@@ -8,7 +8,7 @@ Wowhead's model files or calling Blizzard's API directly, so this Worker sits in
 | --- | --- |
 | `/modelviewer/...` | Passes Wowhead's model files (wow.zamimg.com) through, with CORS, cached for a week |
 | `/env` | Checks which Wowhead model folder exists for Forever (`forever`, `classicplus`, `classic`) |
-| `/items?ids=1,2` | Reads each item's display ID from Wowhead's Forever database (`wowhead.com/forever/item=ID&xml`) |
+| `/items?ids=1,2&region=us` | Reads each item's display ID from Blizzard's game data API (`item` then `item-appearance`), falling back to Wowhead's Forever database |
 | `/character/<region>/<realm>/<name>` | Reads race, gender, face/hair/skin and shown gear (transmog included) from Blizzard's profile API, namespace `profile-forever-<region>` |
 
 It only answers the sites listed in `ALLOWED_ORIGINS` in `wrangler.toml`, so other sites can't use it.
@@ -43,6 +43,17 @@ Open these in a browser (replace the address):
 The Blizzard lookup needs the character at **level 10+**, logged out once since the last change, and
 the Battle.net privacy option **Community Sites and Apps** turned on. If it fails, the site still
 shows the model, with the gear from your last export and a default face, and says so.
+
+## Blizzard API terms
+
+The Worker is written to follow the [Blizzard Developer API Terms of Use](https://www.blizzard.com/en-us/legal/a2989b50-5f16-43b1-abec-2ae17cc09dd6/blizzard-developer-api-terms-of-use):
+
+- **Key stays secret (2.12):** only in the Worker's encrypted secrets, never in the site or the repository.
+- **Call limit (2.17):** at most `BLIZZARD_HOURLY_CAP` Blizzard calls per hour per Worker instance (default 3,000, far below 36,000), and answers are cached so repeat views cost no calls.
+- **30-day limit (2.18):** character answers are kept 10 minutes and item data 7 days, and browsers are told not to store character answers.
+- **Credit and privacy (2.13, 2.15):** the site names Blizzard as the data source, says it is not endorsed by or affiliated with Blizzard, and has a privacy page.
+- **No monetization (2.2, 2.8):** no ads, paid features or donation prompts.
+- When registering the API client, give the site's address as the application so the key is used only for a registered application (2.1).
 
 ## Notes
 

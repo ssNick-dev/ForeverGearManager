@@ -5,6 +5,8 @@ compatibility_date = "2026-12-01"
 [vars]
 # Sites allowed to use this proxy, comma separated. Add your own test address if needed.
 ALLOWED_ORIGINS = "https://ssnick-dev.github.io,http://localhost:5173,http://localhost:4173"
+# Blizzard calls per hour per Worker instance; Blizzard allows 36,000.
+BLIZZARD_HOURLY_CAP = "3000"
 
 # Set the Blizzard keys as secrets, never here:
 #   npx wrangler secret put BLIZZARD_CLIENT_ID

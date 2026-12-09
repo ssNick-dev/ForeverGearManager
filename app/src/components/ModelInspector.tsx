@@ -95,7 +95,7 @@ export function ModelInspector({ snapshot }: { snapshot: Snapshot }) {
         const fromArmory = !!look?.items.length
         out.gearSource = fromArmory ? 'armory' : 'export'
         const shown = visibleItems(fromArmory ? look!.items : exportedItems(snapshot))
-        const displays = await fetchDisplays(proxy, shown.map((i) => i.itemId))
+        const displays = await fetchDisplays(proxy, shown.map((i) => i.itemId), region)
         const items: [number, number][] = []
         for (const item of shown) {
           const d = displays[item.itemId]
@@ -204,8 +204,9 @@ export function ModelInspector({ snapshot }: { snapshot: Snapshot }) {
           </button>
         </div>
         <p className="muted small">
-          Models by <a href="https://www.wowhead.com/forever" target="_blank" rel="noreferrer">Wowhead</a>. Look from
-          Blizzard’s character API.
+          Character look and item appearances from the Blizzard API. Models by{' '}
+          <a href="https://www.wowhead.com/forever" target="_blank" rel="noreferrer">Wowhead</a>. Not endorsed by or
+          affiliated with Blizzard Entertainment. Provided as is.
         </p>
       </section>
     </div>

@@ -4,7 +4,8 @@
 // API directly. Both go through a small Cloudflare Worker (see /proxy in the
 // repository). Every number used here comes from one of three places:
 //   - Blizzard's profile API: race, gender, face/hair/skin choices, shown items
-//   - Wowhead's Forever item database: item display IDs and inventory types
+//   - Blizzard's game data API: item display IDs and inventory types, with
+//     Wowhead's Forever item database as a fallback
 //   - the addon export: race token and equipped item IDs, as a fallback
 // Nothing is guessed. Anything that cannot be found is reported to the user.
 
@@ -88,12 +89,13 @@ export interface ItemDisplay {
   displayId?: number
   inventoryType?: number | null
   name?: string | null
+  source?: 'blizzard' | 'wowhead'
   error?: string
 }
 
-export async function fetchDisplays(proxy: string, ids: number[]): Promise<Record<string, ItemDisplay>> {
+export async function fetchDisplays(proxy: string, ids: number[], region: Region): Promise<Record<string, ItemDisplay>> {
   if (!ids.length) return {}
-  const body = await getJson<{ items: Record<string, ItemDisplay> }>(`${proxy}/items?ids=${ids.join(',')}`)
+  const body = await getJson<{ items: Record<string, ItemDisplay> }>(`${proxy}/items?ids=${ids.join(',')}&region=${region}`)
   return body.items
 }
 
