@@ -82,7 +82,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">WIM</span>
-          <span className="brand-sub">WoW Forever gear manager</span>
+          <span className="brand-sub">Gear manager</span>
         </div>
 
         <button className="primary wide" onClick={() => setImporting(true)}>
