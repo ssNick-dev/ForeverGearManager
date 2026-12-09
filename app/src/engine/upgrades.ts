@@ -1,10 +1,13 @@
 // Upgrade finder: ranks items the character does not own against what it
 // wears, by a weighted sum of stats.
 //
-// The weights are the one part of the app that is judgement and not game
-// data. The presets are starting points that the player can edit; weights
-// worked out by simulation are planned with the optimizer.
+// No weight is typed in here. The presets are the stat weights WoWSims
+// Forever publishes for each spec, measured with its simulator, and copied
+// by scripts/gen_game_data.py into data/weights.json. A player can enter
+// their own weights; those are theirs and are stored in their browser only.
 
+import classRuleData from '../data/classRules.json'
+import weightData from '../data/weights.json'
 import type { DbItem } from '../lib/itemdb'
 import type { ItemInstance, Snapshot } from '../lib/types'
 import { equippedSet, itemsByUid } from './sets'
@@ -13,36 +16,38 @@ export type Weights = Record<string, number>
 
 export interface Goal {
   id: string
+  /** Spec the weights were measured for: "Protection", "DPS". */
+  spec: string
+  /** WoWSims' name for the preset: "Pre-BiS - Balanced". */
   label: string
-  blurb: string
   weights: Weights
 }
 
-/** Value per point. Hit, crit, dodge, parry, block and expertise are per rating point. */
-export const GOALS: Goal[] = [
-  {
-    id: 'survival',
-    label: 'Survivability',
-    blurb: 'Health, armor and avoidance for tanking.',
-    weights: { stamina: 1, armor: 0.07, defense: 1, dodge: 0.7, parry: 0.55, block: 0.3, blockValue: 0.3, agility: 0.35, health: 0.07, strength: 0.1 },
-  },
-  {
-    id: 'threat',
-    label: 'Threat',
-    blurb: 'Damage and block value for holding aggro, with some toughness kept.',
-    weights: { strength: 1, attackPower: 0.5, hit: 1, crit: 0.7, expertise: 1, blockValue: 0.6, agility: 0.4, dps: 5, stamina: 0.3, defense: 0.3 },
-  },
-  {
-    id: 'dps',
-    label: 'DPS',
-    blurb: 'Melee damage.',
-    weights: { strength: 1, attackPower: 0.5, crit: 0.9, hit: 1, agility: 0.6, expertise: 1, dps: 6 },
-  },
-]
+const WEIGHTS = weightData as unknown as { source: string; classes: Record<string, Goal[]> }
 
-export function scoreStats(stats: Record<string, number>, weights: Weights): number {
+/** Where the presets come from, as "wowsims/forever@commit". */
+export const WEIGHTS_SOURCE = WEIGHTS.source
+
+/** Published presets for a class; empty when WoWSims has none for it. */
+export function goalsFor(classToken: string | undefined): Goal[] {
+  return WEIGHTS.classes[classToken ?? ''] ?? []
+}
+
+/**
+ * Weapon damage per second is weighed by the hand the weapon goes in, as
+ * WoWSims does: main hand, off hand and ranged each have their own weight.
+ */
+function dpsWeight(weights: Weights, slotId: string): number {
+  if (slotId === 'offHand') return weights.offHandDps ?? 0
+  if (slotId === 'ranged') return weights.rangedDps ?? 0
+  return weights.dps ?? 0
+}
+
+export function scoreStats(stats: Record<string, number>, weights: Weights, slotId = ''): number {
   let total = 0
-  for (const [stat, value] of Object.entries(stats)) total += value * (weights[stat] ?? 0)
+  for (const [stat, value] of Object.entries(stats)) {
+    total += value * (stat === 'dps' ? dpsWeight(weights, slotId) : weights[stat] ?? 0)
+  }
   return Math.round(total * 100) / 100
 }
 
@@ -66,27 +71,17 @@ export const UPGRADE_SLOTS: { id: string; label: string; accepts: string[]; setS
   { id: 'ranged', label: 'Ranged', accepts: ['Ranged', 'Relic'], setSlots: ['ranged'] },
 ]
 
-// What each class can equip. These are the original game's proficiencies;
-// WoW Forever's own list has not been checked against a live character
-// beyond Warrior, so "Show items my class cannot use" is there as a way out.
+// What each class can equip, from WoWSims Forever's generated capabilities
+// table (data/classRules.json). For a weapon type, the value says whether
+// the class can also use its two-handed kind.
 interface ClassRules {
   armor: number
-  weapons: string[]
+  weapons: Record<string, boolean>
   ranged: string[]
   shield: boolean
   dualWield: boolean
 }
-const CLASS_RULES: Record<string, ClassRules> = {
-  WARRIOR: { armor: 4, weapons: ['Axe', 'Dagger', 'Fist', 'Mace', 'Polearm', 'Staff', 'Sword'], ranged: ['Bow', 'Crossbow', 'Gun', 'Thrown'], shield: true, dualWield: true },
-  PALADIN: { armor: 4, weapons: ['Axe', 'Mace', 'Polearm', 'Sword'], ranged: ['Libram'], shield: true, dualWield: false },
-  HUNTER: { armor: 3, weapons: ['Axe', 'Dagger', 'Fist', 'Polearm', 'Staff', 'Sword'], ranged: ['Bow', 'Crossbow', 'Gun', 'Thrown'], shield: false, dualWield: true },
-  ROGUE: { armor: 2, weapons: ['Dagger', 'Fist', 'Mace', 'Sword'], ranged: ['Bow', 'Crossbow', 'Gun', 'Thrown'], shield: false, dualWield: true },
-  PRIEST: { armor: 1, weapons: ['Dagger', 'Mace', 'Staff'], ranged: ['Wand'], shield: false, dualWield: false },
-  SHAMAN: { armor: 3, weapons: ['Axe', 'Dagger', 'Fist', 'Mace', 'Staff'], ranged: ['Totem'], shield: true, dualWield: false },
-  MAGE: { armor: 1, weapons: ['Dagger', 'Staff', 'Sword'], ranged: ['Wand'], shield: false, dualWield: false },
-  WARLOCK: { armor: 1, weapons: ['Dagger', 'Staff', 'Sword'], ranged: ['Wand'], shield: false, dualWield: false },
-  DRUID: { armor: 2, weapons: ['Dagger', 'Fist', 'Mace', 'Staff'], ranged: ['Idol'], shield: false, dualWield: false },
-}
+const CLASS_RULES = classRuleData as unknown as Record<string, ClassRules>
 
 /** Why the character cannot use the item, or undefined when it can. */
 export function unusable(item: DbItem, snapshot: Snapshot, slotId: string): string | undefined {
@@ -100,7 +95,8 @@ export function unusable(item: DbItem, snapshot: Snapshot, slotId: string): stri
   if (item.s === 'Shield') return rules.shield ? undefined : 'cannot use shields'
   if (item.s === 'Ranged' || item.s === 'Relic') return item.w && !rules.ranged.includes(item.w) ? `cannot use ${item.w}` : undefined
   if (item.w && item.w !== 'Held') {
-    if (!rules.weapons.includes(item.w)) return `cannot use ${item.w}`
+    if (!(item.w in rules.weapons)) return `cannot use ${item.w}`
+    if (item.s === 'Two-Hand' && !rules.weapons[item.w]) return `cannot use two-handed ${item.w}`
     if (slotId === 'offHand' && !rules.dualWield) return 'cannot dual wield'
     return undefined
   }
@@ -155,7 +151,7 @@ export function findUpgrades(
       emptySlot = true
       continue
     }
-    const score = scoreStats(item.stats, weights)
+    const score = scoreStats(item.stats, weights, slotId)
     if (!replaces || score < replacesScore) {
       replaces = item
       replacesScore = score
@@ -177,13 +173,18 @@ export function findUpgrades(
     if ((item.ph ?? 1) > (options.maxPhase ?? 99)) continue
     if (options.sources && !(item.src ?? []).some(([kind]) => options.sources!.has(kind)) && (item.src?.length || !options.sources.has('unknown'))) continue
     if (!options.includeUnusable && unusable(item, snapshot, slotId)) continue
-    const score = scoreStats(item.st, weights)
+    const score = scoreStats(item.st, weights, slotId)
     if (score <= 0) continue
     const changes: [string, number][] = []
     for (const stat of Object.keys(weights)) {
-      if (!weights[stat]) continue
+      if (!weights[stat] || stat === 'offHandDps' || stat === 'rangedDps') continue
+      if (stat === 'dps' && !dpsWeight(weights, slotId)) continue
       const diff = Math.round(((item.st[stat] ?? 0) - (replaces?.stats[stat] ?? 0)) * 100) / 100
       if (diff) changes.push([stat, diff])
+    }
+    if (!weights.dps && dpsWeight(weights, slotId)) {
+      const diff = Math.round(((item.st.dps ?? 0) - (replaces?.stats.dps ?? 0)) * 100) / 100
+      if (diff) changes.push(['dps', diff])
     }
     list.push({ item, score, gain: Math.round((score - replacesScore) * 100) / 100, changes, owned })
   }
