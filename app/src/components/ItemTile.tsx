@@ -1,5 +1,6 @@
 import { useIconUrl } from '../lib/icons'
 import { formatStat } from '../lib/format'
+import { wowheadLink } from '../lib/wowhead'
 import type { ItemInstance } from '../lib/types'
 
 interface Props {
@@ -21,7 +22,7 @@ export function ItemTile({ item, badgeStat, onHover }: Props) {
   return (
     <a
       className={`tile q${item.quality}`}
-      href={`https://www.wowhead.com/forever/item=${item.itemId}`}
+      {...wowheadLink(item.itemId, item.link)}
       target="_blank"
       rel="noreferrer"
       aria-label={item.name}

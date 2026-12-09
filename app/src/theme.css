@@ -1287,6 +1287,11 @@ table {
   margin-top: 10px;
 }
 
+.tooltip.compare {
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+
 /* ---------- Dialog ---------- */
 
 .overlay {
@@ -1557,6 +1562,13 @@ table {
   border: 1px solid transparent;
   border-radius: var(--r);
   transition: background var(--fast), border-color var(--fast);
+}
+
+a.doll-slot,
+a.option {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
 }
 
 .doll-slot:hover {

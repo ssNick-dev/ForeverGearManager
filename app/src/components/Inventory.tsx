@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { formatStat } from '../lib/format'
 import { orderStatKeys, QUALITY_NAMES, SLOT_ORDER, statLabel, statShort } from '../lib/stats'
 import { LOCATION_LABEL, type ItemInstance, type Snapshot } from '../lib/types'
+import { wowheadLink } from '../lib/wowhead'
 import { ItemIcon, ItemTile } from './ItemTile'
 import { ItemTooltip } from './ItemTooltip'
 
@@ -313,7 +314,7 @@ function TableView({ items, statKeys, sort, descending, onSort, onHover }: Table
                 </span>
                 <a
                   className={`q${item.quality}`}
-                  href={`https://www.wowhead.com/forever/item=${item.itemId}`}
+                  {...wowheadLink(item.itemId, item.link)}
                   target="_blank"
                   rel="noreferrer"
                 >
