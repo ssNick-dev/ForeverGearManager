@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   assign, candidates, checkBaselines, equippedSet, fromSaved, gearTotals, itemsByUid, statLines, toSaved,
@@ -77,7 +78,8 @@ describe('sets', () => {
     expect(line(lines, 'dodge').value).toBe(9.66)
     expect(line(lines, 'parry').value).toBe(6.16)
     expect(line(lines, 'block').value).toBe(6.16)
-    expect(line(lines, 'blockValue').value).toBe(51.4)
+    // 40 on the shield plus 228 Strength at 1 per 20, rounded down.
+    expect(line(lines, 'blockValue').value).toBe(51)
   })
 
   it('shows the change against the equipped set, including derived stats', () => {
@@ -102,7 +104,8 @@ describe('sets', () => {
     // 20 more Defense than base plus items explains, as a talent would give.
     const snapshot = sample({ defense: 349, stamina: 322 })
     const set = assign(equippedSet(snapshot), 'head', find(snapshot, "Gyth's Skull"))
-    const lines = statLines(set, snapshot)
+    const lines = statLines(set, snapshot, { includeSheetExtras: true })
+    expect(line(statLines(set, snapshot), 'defense').value).toBe(335)
     expect(line(lines, 'defense')).toMatchObject({ value: 355, other: 20, basis: 'table' })
     expect(line(lines, 'stamina')).toMatchObject({ value: 319, other: 10 })
     // The extra Defense also feeds avoidance: (355 - 300) * 0.04.
@@ -134,6 +137,38 @@ describe('sets', () => {
     expect(line(lines, 'stamina')).toMatchObject({ value: 199, basis: 'gear' })
     expect(line(lines, 'dodge')).toMatchObject({ value: 2, unit: '%', basis: 'gear' })
     expect(lines.find((l) => l.stat === 'health')).toBeUndefined()
+  })
+
+  it('matches the game and an independent calculator for a real level 60 export', () => {
+    // Night Elf Warrior exported from the live game on build 71346. Expected
+    // values are what sixtyupgrades.com shows for the same character and gear.
+    const [snapshot] = parseImport(readFileSync(new URL('./fixtures/nightelf-warrior-60.txt', import.meta.url), 'utf8'))
+    const lines = statLines(equippedSet(snapshot), snapshot)
+    const value = (stat: string) => line(lines, stat).value
+    expect(value('strength')).toBe(257)
+    expect(value('agility')).toBe(108)
+    expect(value('stamina')).toBe(283)
+    expect(value('health')).toBe(5654)
+    expect(value('attackPower')).toBe(774)
+    expect(value('armor')).toBe(6077)
+    expect(value('defense')).toBe(314)
+    expect(value('hit')).toBe(7.5)
+    expect(value('block')).toBe(6.76)
+    expect(value('dodge')).toBe(6.96)
+    // Base attributes agree with what the game itself reports with gear off.
+    const base = snapshot.sheet.base as Record<string, number>
+    expect(base).toEqual({ strength: 117, agility: 85, stamina: 109, intellect: 30, spirit: 45 })
+    // With the sheet's extras, totals reproduce the in-game sheet (which had buffs up).
+    const withExtras = statLines(equippedSet(snapshot), snapshot, { includeSheetExtras: true })
+    expect(line(withExtras, 'health').value).toBe(8204)
+    expect(line(withExtras, 'block').value).toBe(11.76)
+    expect(line(withExtras, 'blockValue').value).toBe(52)
+  })
+
+  it('reads a shield block value the game stats call leaves out', () => {
+    const [snapshot] = parseImport(readFileSync(new URL('./fixtures/nightelf-warrior-60.txt', import.meta.url), 'utf8'))
+    const shield = snapshot.items.find((i) => i.name === 'Crest of Retribution')!
+    expect(shield.stats).toMatchObject({ blockValue: 38, block: 6, armor: 2057 })
   })
 
   it('falls back when the race is not recognised', () => {

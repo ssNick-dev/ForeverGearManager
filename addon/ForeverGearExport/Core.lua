@@ -9,7 +9,7 @@
 -- from the export alone.
 
 local ADDON_NAME, ns = ...
-local VERSION = "0.1.2"
+local VERSION = "0.1.3"
 local PREFIX = "WIM1:"
 
 ForeverGearExportDB = ForeverGearExportDB or {}
@@ -188,13 +188,21 @@ end
 local function carriedBagIds()
   local ids = {}
   local last = (type(NUM_BAG_SLOTS) == "number" and NUM_BAG_SLOTS or 4)
-  if type(NUM_REAGENTBAG_SLOTS) == "number" then last = last + NUM_REAGENTBAG_SLOTS end
   for bag = 0, last do ids[#ids + 1] = bag end
+  local reagentBag = field(field(Enum, "BagIndex"), "ReagentBag")
+  if type(reagentBag) == "number" and reagentBag > last then
+    ids[#ids + 1] = reagentBag
+  elseif type(NUM_REAGENTBAG_SLOTS) == "number" then
+    for bag = last + 1, last + NUM_REAGENTBAG_SLOTS do ids[#ids + 1] = bag end
+  end
   return ids
 end
 
--- Forever's bank layout is unconfirmed, so both known layouts are tried:
--- the classic one (container -1 plus bank bags) and the modern bank tabs.
+-- On WoW Forever the character bank is a set of tabs, Enum.BagIndex
+-- CharacterBankTab_1 and up (containers 6 to 14 on build 71346). Container
+-- -1 is the keyring there, not the bank, and 5 is the reagent bag. The
+-- classic layout (container -1 plus bank bags) is used only on a client
+-- that has no bank tabs.
 local function bankBagIds()
   local ids, seen = {}, {}
   local function add(id)
@@ -203,16 +211,21 @@ local function bankBagIds()
       ids[#ids + 1] = id
     end
   end
-  add(type(BANK_CONTAINER) == "number" and BANK_CONTAINER or -1)
-  local first = (type(NUM_BAG_SLOTS) == "number" and NUM_BAG_SLOTS or 4)
-    + (type(NUM_REAGENTBAG_SLOTS) == "number" and NUM_REAGENTBAG_SLOTS or 0) + 1
-  local bankBags = type(NUM_BANKBAGSLOTS) == "number" and NUM_BANKBAGSLOTS or 7
-  for bag = first, first + bankBags - 1 do add(bag) end
   local bagIndex = field(Enum, "BagIndex")
+  local hasTabs = false
   if type(bagIndex) == "table" then
     for name, id in pairs(bagIndex) do
-      if type(name) == "string" and name:find("^CharacterBankTab") then add(id) end
+      if type(name) == "string" and name:find("^CharacterBankTab_") then
+        hasTabs = true
+        add(id)
+      end
     end
+  end
+  if not hasTabs then
+    add(type(BANK_CONTAINER) == "number" and BANK_CONTAINER or -1)
+    local first = (type(NUM_BAG_SLOTS) == "number" and NUM_BAG_SLOTS or 4) + 1
+    local bankBags = type(NUM_BANKBAGSLOTS) == "number" and NUM_BANKBAGSLOTS or 7
+    for bag = first, first + bankBags - 1 do add(bag) end
   end
   table.sort(ids)
   return ids
@@ -359,23 +372,28 @@ local function store()
   return ForeverGearExportDB.chars[key]
 end
 
+-- Bank contents are only trusted when read while the bank window is open.
+-- Some container ids in the bank range hold other things on this client and
+-- can be read at any time, so a scan with the bank closed proves nothing.
 local function scanBank()
+  if not bankOpen then return end
   local ids = bankBagIds()
   if #ids == 0 then return end
   local items, pending = scanBags(ids)
-  -- When the bank is closed the game reports its slots as empty. Only an
-  -- open bank may record "empty"; otherwise a scan must find something to
-  -- count, so a closed bank never wipes the remembered contents.
-  if not bankOpen and #items == 0 then return end
   local saved = store()
   saved.bank = items
   saved.bankScannedAt = time()
   saved.bankPending = pending
+  saved.bankSeenOpen = true
 end
 
 local function buildExport()
   scanBank()
   local saved = store()
+  if saved.bank and not saved.bankSeenOpen then
+    -- Left by versions 0.1.1 and 0.1.2, which could record a closed bank.
+    saved.bank, saved.bankScannedAt, saved.bankPending = nil, nil, nil
+  end
   local equipped, pendingEquipped = scanEquipped()
   local bags, pendingBags = scanBags(carriedBagIds())
   local data = {

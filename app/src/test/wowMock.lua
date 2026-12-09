@@ -18,7 +18,9 @@ end
 local function idOf(l) return tonumber(l:match("item:(%d+)")) end
 
 local EQUIPPED = { [1] = 16731, [16] = 18348 }
-local BAGS = { [0] = { 13446, 12602 }, [-1] = { 16731 } }
+-- Laid out like WoW Forever build 71346: -1 is the keyring and readable at
+-- any time, 5 is the reagent bag, and the bank is tabs from 6.
+local BAGS = { [0] = { 13446, 12602 }, [-1] = { 13446 }, [5] = { 13446 }, [6] = { 16731 } }
 
 time = os.time
 UIParent = {}
@@ -27,7 +29,10 @@ NUM_BAG_SLOTS = 4
 NUM_BANKBAGSLOTS = 7
 BANK_CONTAINER = -1
 WOW_PROJECT_ID = 18
-Enum = { BagIndex = { Backpack = 0, Bank = -1 }, PlayerInteractionType = { Banker = 8 } }
+Enum = {
+  BagIndex = { Backpack = 0, Keyring = -1, ReagentBag = 5, CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, Characterbanktab = -2 },
+  PlayerInteractionType = { Banker = 8 },
+}
 
 function GetBuildInfo() return "1.60.1", "71139", "Dec 1 2026", 16001 end
 function UnitName() return "Tester" end
@@ -65,8 +70,8 @@ C_TooltipInfo = {
 C_Container = {
   GetContainerNumSlots = function(bag) return BAGS[bag] and 16 or 0 end,
   GetContainerItemInfo = function(bag, slot)
-    -- Like the game, bank slots read as empty unless the bank is open.
-    if bag == -1 and not MOCK_BANK_OPEN then return nil end
+    -- Bank tabs read as empty unless the bank is open.
+    if bag == 6 and not MOCK_BANK_OPEN then return nil end
     local id = BAGS[bag] and BAGS[bag][slot]
     if not id then return nil end
     return { hyperlink = link(id), stackCount = id == 13446 and 5 or 1 }
