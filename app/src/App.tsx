@@ -5,6 +5,7 @@ import { ImportDialog } from './components/ImportDialog'
 import { Privacy } from './components/Privacy'
 import { Inventory } from './components/Inventory'
 import { SetBuilder } from './components/SetBuilder'
+import { Buffs } from './components/Buffs'
 import { Talents } from './components/Talents'
 import { Upgrades } from './components/Upgrades'
 import { Validation } from './components/Validation'
@@ -14,12 +15,13 @@ import { parseImport } from './lib/importer'
 import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
-type Screen = 'inventory' | 'builder' | 'talents' | 'upgrades' | 'validate' | 'check' | 'privacy'
+type Screen = 'inventory' | 'builder' | 'talents' | 'buffs' | 'upgrades' | 'validate' | 'check' | 'privacy'
 
 const SCREENS: { id: Screen; label: string }[] = [
   { id: 'builder', label: 'Character' },
   { id: 'inventory', label: 'Inventory' },
   { id: 'talents', label: 'Talents' },
+  { id: 'buffs', label: 'Buffs' },
   { id: 'upgrades', label: 'Upgrades' },
   { id: 'validate', label: 'Validation' },
   { id: 'check', label: 'Addon check' },
@@ -172,6 +174,8 @@ export default function App() {
             <Welcome onImport={() => setImporting(true)} onSample={() => accept(parseImport(sampleExport()))} />
           ) : screen === 'validate' ? (
             <Validation snapshot={active} />
+          ) : screen === 'buffs' ? (
+            <Buffs key={active.uid} snapshot={active} />
           ) : screen === 'talents' ? (
             <Talents key={active.uid} snapshot={active} />
           ) : screen === 'upgrades' ? (
