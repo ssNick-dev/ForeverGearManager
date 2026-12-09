@@ -5,6 +5,7 @@
 
 Writes:
   app/public/itemdb.json      every equippable item, with stats and sources
+  app/src/data/enchants.json  enchant stats by effect id
   app/src/data/talents.json   talent trees per class, with sheet effects
   app/src/data/auras.json     buffs by spell id, with sheet effects
   app/src/data/weights.json   stat weight presets per class and spec
@@ -64,6 +65,18 @@ def slot_of(item):
     return None
 
 
+def rating_constant(name):
+    text = open(os.path.join(SRC, 'sim/core/base_stats_auto_gen.go')).read()
+    return float(re.search(r'const %s = ([\d.]+)' % name, text).group(1))
+
+
+# PseudoStat index (proto/common.proto) -> app stat and rating per 1%.
+PSEUDO_RATING = {
+    12: ('hit', rating_constant('HitRatingPerHitPercent')),
+    14: ('crit', rating_constant('CritRatingPerCritPercent')),
+}
+
+
 def build_items(db):
     zones = {z['id']: z['name'] for z in db['zones']}
     npcs = {n['id']: n for n in db['npcs']}
@@ -114,8 +127,16 @@ def build_items(db):
             key = STAT_KEYS.get(int(index))
             if key and value:
                 stats[key] = round(stats.get(key, 0) + value, 2)
-        if 'unroundedDps' in scale:
-            stats['dps'] = round(scale['unroundedDps'], 1)
+        # Percent bonuses the database keeps apart from the rating stats. The game
+        # counts them as rating, at the rate WoWSims generates from the game files.
+        for index, percent in enumerate(item.get('pseudoStats') or []):
+            if percent and index in PSEUDO_RATING:
+                key, per_percent = PSEUDO_RATING[index]
+                stats[key] = round(stats.get(key, 0) + percent * per_percent, 2)
+        # Damage per second as the game client states it: average hit over speed.
+        # (The database's own unroundedDps differs slightly and is not what the client shows.)
+        if 'weaponDamageMin' in scale and item.get('weaponSpeed'):
+            stats['dps'] = round((scale['weaponDamageMin'] + scale['weaponDamageMax']) / 2 / item['weaponSpeed'], 4)
         row = {'id': item['id'], 'n': item['name'], 's': slot, 'q': item['quality'], 'l': scale['ilvl'], 'st': stats}
         if item.get('icon'):
             row['i'] = item['icon']
@@ -170,6 +191,25 @@ def build_items(db):
             row['src'] = sources[:6]
         out.append(row)
     out.sort(key=lambda r: r['id'])
+    return out
+
+
+def build_enchants(db):
+    """Enchant stats by the effect id that item links carry (field 3). One
+    effect id can be listed for several slots; it is kept only when every
+    listing gives the same stats."""
+    seen = {}
+    for e in db['enchants']:
+        stats = {}
+        for index, value in enumerate(e.get('stats', [])):
+            key = STAT_KEYS.get(index)
+            if key and value:
+                stats[key] = round(stats.get(key, 0) + value, 2)
+        seen.setdefault(e['effectId'], []).append((e['name'], stats))
+    out = {}
+    for effect_id, rows in sorted(seen.items()):
+        if all(r[1] == rows[0][1] for r in rows):
+            out[str(effect_id)] = [rows[0][0], rows[0][1]]
     return out
 
 
@@ -472,6 +512,7 @@ def main():
         db = json.load(fh)
     items = build_items(db)
     write('app/public/itemdb.json', {'source': 'wowsims/forever@' + commit, 'items': items})
+    write('app/src/data/enchants.json', build_enchants(db))
     spells, curves = parse_spells(os.path.join(SRC, 'sim/core/spelldata/spells_auto_gen.go'))
     write('app/src/data/talents.json', build_talents(spells, curves))
     write('app/src/data/auras.json', build_auras(spells))
