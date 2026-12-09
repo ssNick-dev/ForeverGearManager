@@ -18,6 +18,7 @@
 // the residual can be driven to zero, as the tests do for a real export.
 
 import { CLASS_BASE, CONVERSIONS, dodgePerAgility, PRIMARIES, racialBonuses, raceOffsets, RATING_PER, TABLE_LEVEL } from './baseStats'
+import { auraModifiers, mergeModifiers, resolveAuras, resolveTalents, talentModifiers } from './modifiers'
 import { blockValue, equippedSet, gearTotals, itemsByUid } from './sets'
 import type { Snapshot } from '../lib/types'
 
@@ -47,7 +48,7 @@ export interface Check {
  */
 export interface Modifiers {
   attributeFlat?: Partial<Record<string, number>>
-  attributeMultiplier?: number
+  attributeMultiplier?: number | Partial<Record<string, number>>
   flat?: Partial<Record<string, number>>
 }
 
@@ -167,13 +168,29 @@ export function validateSnapshot(snapshot: Snapshot, modifiers: Modifiers = {}):
   }
 
   // 3. Attribute totals: base + items + enchants (+ modifiers) against the sheet.
-  const multiplier = modifiers.attributeMultiplier ?? 1
   for (const stat of PRIMARIES) {
     const spirit = stat === 'spirit' ? racial.spiritMultiplier : 1
-    const value = Math.floor((row[stat] + (race[stat] ?? 0) + g(stat) + (modifiers.attributeFlat?.[stat] ?? 0)) * spirit * multiplier)
+    const m = modifiers.attributeMultiplier
+    const multiplier = typeof m === 'number' ? m : m?.[stat] ?? 1
+    const value = Math.floor(0.00005 + (row[stat] + (race[stat] ?? 0) + g(stat) + (modifiers.attributeFlat?.[stat] ?? 0)) * spirit * multiplier)
     out.push(check('totals', stat, value, sheetValue(snapshot, stat), '', `Base ${row[stat] + (race[stat] ?? 0)} + items and enchants ${g(stat)}`))
   }
   return out
+}
+
+/**
+ * The talents and buffs in the export (addon 0.1.4 and later), as modifiers
+ * for validateSnapshot, so their share is no longer left as a difference.
+ */
+export function exportedModifiers(snapshot: Snapshot): Modifiers {
+  const byUid = itemsByUid(snapshot.items)
+  const worn = equippedSet(snapshot)
+  const offHand = worn.offHand ? byUid.get(worn.offHand) : undefined
+  const talents = resolveTalents(snapshot.character.class, snapshot.talents, {
+    mainHand: worn.mainHand ? byUid.get(worn.mainHand) : undefined,
+    shield: offHand?.slot === 'Shield',
+  })
+  return mergeModifiers(talentModifiers(talents), auraModifiers(resolveAuras(snapshot.auras)))
 }
 
 export function summarize(checks: Check[]): Record<CheckStatus, number> {

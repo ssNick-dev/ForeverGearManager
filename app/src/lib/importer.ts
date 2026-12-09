@@ -1,5 +1,5 @@
 import { fromEnchant, fromGameStats, fromTooltip, slotFor, tooltipOnly } from './stats'
-import type { ItemInstance, Location, Snapshot, StatSource } from './types'
+import type { AuraInfo, ItemInstance, Location, Snapshot, StatSource, TalentPoint } from './types'
 
 const PREFIX = 'WIM1:'
 
@@ -98,6 +98,8 @@ function toSnapshot(raw: string, now: number): Snapshot {
     character: { ...character, name: character.name || character.key.split('@')[0] },
     sheet: (data.sheet as Record<string, unknown>) ?? {},
     items,
+    ...(Array.isArray(data.talents) ? { talents: toTalents(data.talents) } : {}),
+    ...(Array.isArray(data.auras) ? { auras: toAuras(data.auras) } : {}),
     exportedAt,
     bankScannedAt: typeof data.bankScannedAt === 'number' ? data.bankScannedAt : undefined,
     importedAt: now,
@@ -105,6 +107,38 @@ function toSnapshot(raw: string, now: number): Snapshot {
     addonVersion: typeof data.addon === 'string' ? data.addon : undefined,
     meta: data.meta as Snapshot['meta'],
   }
+}
+
+const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined)
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
+
+function toTalents(list: unknown[]): TalentPoint[] {
+  const out: TalentPoint[] = []
+  for (const raw of list) {
+    const row = raw as Record<string, unknown>
+    const tab = num(row?.tab)
+    const name = str(row?.name)
+    const rank = num(row?.rank)
+    if (tab === undefined || name === undefined || rank === undefined) continue
+    out.push({
+      tab, name, rank,
+      tabName: str(row.tabName), index: num(row.index), tier: num(row.tier), column: num(row.column), maxRank: num(row.maxRank),
+    })
+  }
+  return out
+}
+
+function toAuras(list: unknown[]): AuraInfo[] {
+  const out: AuraInfo[] = []
+  for (const raw of list) {
+    const row = raw as Record<string, unknown>
+    if (!row || (num(row.id) === undefined && str(row.name) === undefined)) continue
+    out.push({
+      id: num(row.id), name: str(row.name), stacks: num(row.stacks),
+      points: Array.isArray(row.points) ? row.points.filter((p): p is number => typeof p === 'number') : undefined,
+    })
+  }
+  return out
 }
 
 function toItems(list: unknown, location: Location): ItemInstance[] {

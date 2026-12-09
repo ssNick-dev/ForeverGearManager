@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { summarize, validateSnapshot, type Check, type CheckGroup } from '../engine/validate'
+import { exportedModifiers, summarize, validateSnapshot, type Check, type CheckGroup } from '../engine/validate'
 import type { Snapshot } from '../lib/types'
 
 const GROUPS: { id: CheckGroup; title: string; intro: string }[] = [
@@ -47,7 +47,8 @@ function Row({ check }: { check: Check }) {
 
 /** Compares every number the app works out with what the game reported in the export. */
 export function Validation({ snapshot }: { snapshot: Snapshot }) {
-  const checks = useMemo(() => validateSnapshot(snapshot), [snapshot])
+  const checks = useMemo(() => validateSnapshot(snapshot, exportedModifiers(snapshot)), [snapshot])
+  const hasExtras = snapshot.talents !== undefined || snapshot.auras !== undefined
   const counts = summarize(checks)
 
   if (checks.length === 0) {
@@ -67,8 +68,12 @@ export function Validation({ snapshot }: { snapshot: Snapshot }) {
       <section className="panel">
         <h2>Validation</h2>
         <p className="muted">
-          {counts.match} of {checks.length} numbers match the game exactly. {counts.differs} differ by talents or buffs
-          the export does not include yet. Export with buffs off for the cleanest comparison.
+          {counts.match} of {checks.length} numbers match the game exactly.{' '}
+          {hasExtras
+            ? counts.differs === 0
+              ? 'Talents and buffs from your export are included.'
+              : `${counts.differs} differ after counting the talents and buffs in your export, so something on the character is not modelled yet.`
+            : `${counts.differs} differ by talents or buffs, which this export does not include. Export again with addon 0.1.4 or later to have them counted.`}
         </p>
       </section>
       {GROUPS.map((group) => {

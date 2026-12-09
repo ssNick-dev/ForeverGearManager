@@ -3,6 +3,7 @@ import { AddonCheck } from './components/AddonCheck'
 import { ImportDialog } from './components/ImportDialog'
 import { Inventory } from './components/Inventory'
 import { SetBuilder } from './components/SetBuilder'
+import { Upgrades } from './components/Upgrades'
 import { Validation } from './components/Validation'
 import { deleteCharacter, groupByCharacter, loadSnapshots, saveSnapshots } from './lib/db'
 import { ago, CLASS_COLORS } from './lib/format'
@@ -10,7 +11,7 @@ import { parseImport } from './lib/importer'
 import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
-type Screen = 'inventory' | 'builder' | 'validate' | 'check'
+type Screen = 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check'
 
 const ACTIVE_KEY = 'wim.activeCharacter'
 
@@ -132,6 +133,9 @@ export default function App() {
           <button className={screen === 'builder' ? 'nav on' : 'nav'} onClick={() => setScreen('builder')} disabled={!active}>
             Set builder
           </button>
+          <button className={screen === 'upgrades' ? 'nav on' : 'nav'} onClick={() => setScreen('upgrades')} disabled={!active}>
+            Upgrades
+          </button>
           <button className="nav" disabled>
             Optimizer <span className="soon">next</span>
           </button>
@@ -170,6 +174,8 @@ export default function App() {
           <Welcome onImport={() => setImporting(true)} onSample={() => accept(parseImport(sampleExport()))} />
         ) : screen === 'validate' ? (
           <Validation snapshot={active} />
+        ) : screen === 'upgrades' ? (
+          <Upgrades key={active.uid} snapshot={active} />
         ) : screen === 'check' ? (
           <AddonCheck snapshot={active} />
         ) : screen === 'builder' ? (
