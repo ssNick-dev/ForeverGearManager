@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { auraModifiers, resolveAuras, resolveTalents, talentModifiers, talentSummary } from '../engine/modifiers'
+import { auraModifiers, resolveAuras, resolveTalents, talentModifiers, talentsFromString, talentSummary } from '../engine/modifiers'
+import { exportedModifiers, validateSnapshot } from '../engine/validate'
 import { equippedSet, statLines } from '../engine/sets'
 import { parseImport } from '../lib/importer'
 import type { AuraInfo, Snapshot, TalentPoint } from '../lib/types'
@@ -92,14 +93,44 @@ describe('talents and buffs from the export', () => {
   })
 })
 
-describe('addon 0.1.4 export', () => {
+describe('live export from addon 0.1.4 with the talents WowSims Exporter read on the same character', () => {
+  // Buffs are in the export itself (read by C_UnitAuras on build 71346).
+  // Talents failed to export in 0.1.4, so they come from the talent string
+  // the WowSims Exporter addon produced for the same character that day.
+  const live = parseImport(readFileSync(new URL('./fixtures/nightelf-warrior-60-v0.1.4.txt', import.meta.url), 'utf8'))[0]
+  const talents = talentsFromString('WARRIOR', '02-0505010501-250033120301021351')
+
+  it('decodes the talent string to the 2 / 17 / 32 build on the talent screenshot', () => {
+    expect(talentSummary('WARRIOR', talents)).toBe('2 / 17 / 32')
+    const counted = resolveTalents('WARRIOR', talents, { shield: true }).filter((t) => t.effects.length > 0)
+    expect(counted.map((t) => [t.name, t.rank])).toEqual([['Deflection', 2], ['Cruelty', 5], ['Shield Specialization', 5]])
+  })
+
+  it('carries the buffs the game reported', () => {
+    expect(live.auras?.map((a) => a.id)).toEqual([2580, 20217, 460939, 10938, 9885])
+  })
+
+  it('matches every number on the in-game sheet', () => {
+    const snapshot = { ...live, talents }
+    const checks = validateSnapshot(snapshot, exportedModifiers(snapshot))
+    expect(checks.length).toBeGreaterThanOrEqual(26)
+    expect(checks.filter((c) => c.status !== 'match')).toEqual([])
+  })
+
+  it('with buffs alone, is off by exactly the three talents', () => {
+    const off = validateSnapshot(live, exportedModifiers(live)).filter((c) => c.status !== 'match')
+    expect(off.map((c) => [c.stat, c.residual])).toEqual([['crit', 5], ['parry', 2], ['block', 5]])
+  })
+})
+
+describe('addon export of talents and buffs', () => {
   const [snapshot] = parseImport(runAddon(`
     SlashCmdList.FOREVERGEAREXPORT()
     return ForeverGearExportDB.chars["Tester@Normal"].export
   `))
 
   it('carries talents with their place in the tree', () => {
-    expect(snapshot.addonVersion).toBe('0.1.4')
+    expect(snapshot.addonVersion).toBe('0.1.5')
     expect(snapshot.talents).toHaveLength(6)
     expect(snapshot.talents).toContainEqual({ tab: 2, tabName: 'Fury', index: 2, name: 'Cruelty', tier: 1, column: 3, rank: 5, maxRank: 5 })
     expect(talentSummary('WARRIOR', snapshot.talents)).toBe('2 / 5 / 10')
@@ -120,5 +151,38 @@ describe('addon 0.1.4 export', () => {
     expect(diff('parry')).toBe(2 + 20 * 0.04) // Deflection 2, and Anticipation's 20 Defense
     expect(diff('defense')).toBe(20)
     expect(diff('crit')).toBeGreaterThan(5) // Cruelty 5 plus crit from buffed Agility
+  })
+
+  it('reads talents the way WoW Forever offers them, where the old talent calls do not exist', () => {
+    // Live build 71346: GetNumTalentTabs, GetNumTalents, GetTalentInfo and
+    // GetTalentTabInfo are absent; C_SpecializationInfo.GetTalentInfo exists.
+    const [forever] = parseImport(runAddon(`
+      GetNumTalentTabs, GetNumTalents, GetTalentInfo, GetTalentTabInfo = nil, nil, nil, nil
+      SlashCmdList.FOREVERGEAREXPORT()
+      return ForeverGearExportDB.chars["Tester@Normal"].export
+    `))
+    expect(forever.meta?.api?.GetTalentInfo).toBe(false)
+    expect(forever.talents).toHaveLength(6)
+    expect(forever.talents).toContainEqual(expect.objectContaining({ tab: 3, tabName: 'Protection', name: 'Anticipation', tier: 2, column: 1, rank: 5, spellId: 12320 }))
+    expect(talentSummary('WARRIOR', forever.talents)).toBe('2 / 5 / 10')
+    expect(statLines(equippedSet(forever), forever)).toEqual(statLines(equippedSet(forever), { ...forever, talents: snapshot.talents }))
+  })
+
+  it('reads talents from the trait system first, by definition id (the WowSims Exporter route)', () => {
+    const [traits] = parseImport(runAddon(`
+      MOCK_TRAITS = true
+      GetNumTalentTabs, GetNumTalents, GetTalentInfo, GetTalentTabInfo = nil, nil, nil, nil
+      SlashCmdList.FOREVERGEAREXPORT()
+      return ForeverGearExportDB.chars["Tester@Normal"].export
+    `))
+    // Nodes with no points are left out.
+    expect(traits.talents?.map((t) => [t.def, t.rank])).toEqual([[135488, 2], [135470, 5], [135507, 5]])
+    const resolved = resolveTalents('WARRIOR', traits.talents, { shield: true })
+    expect(resolved.map((t) => [t.tree, t.name, t.rank, t.max])).toEqual([
+      ['Arms', 'Deflection', 2, 5],
+      ['Fury', 'Cruelty', 5, 5],
+      ['Protection', 'Shield Specialization', 5, 5],
+    ])
+    expect(talentSummary('WARRIOR', traits.talents)).toBe('2 / 5 / 5')
   })
 })
