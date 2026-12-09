@@ -9,7 +9,7 @@
 -- from the export alone.
 
 local ADDON_NAME, ns = ...
-local VERSION = "0.1.0"
+local VERSION = "0.1.1"
 local PREFIX = "WIM1:"
 
 ForeverGearExportDB = ForeverGearExportDB or {}
@@ -289,7 +289,7 @@ end
 local API_CHECKS = {
   "C_Item.GetItemInfo", "C_Item.GetItemStats", "C_Item.GetItemInfoInstant",
   "C_Container.GetContainerItemInfo", "C_Container.GetContainerNumSlots",
-  "C_TooltipInfo.GetHyperlink", "C_Bank.FetchPurchasedBankTabData",
+  "C_TooltipInfo.GetHyperlink", "C_Bank.FetchPurchasedBankTabData", "C_Bank.FetchNumPurchasedBankTabs",
   "GetItemInfo", "GetItemStats", "GetInventoryItemLink", "UnitDefense",
   "GetCombatRating", "GetCombatRatingBonus", "GetHitModifier", "GetExpertise",
   "GetDodgeChance", "GetParryChance", "GetBlockChance", "GetShieldBlock",
@@ -353,10 +353,13 @@ local function store()
 end
 
 local function scanBank()
-  if not bankOpen then return end
   local ids = bankBagIds()
   if #ids == 0 then return end
   local items, pending = scanBags(ids)
+  -- When the bank is closed the game reports its slots as empty. Only an
+  -- open bank may record "empty"; otherwise a scan must find something to
+  -- count, so a closed bank never wipes the remembered contents.
+  if not bankOpen and #items == 0 then return end
   local saved = store()
   saved.bank = items
   saved.bankScannedAt = time()
@@ -481,6 +484,25 @@ end
 
 function handlers.BANKFRAME_CLOSED()
   bankOpen = false
+end
+
+-- Modern clients announce the banker through the interaction manager, and
+-- may not fire the older bank events at all.
+local function isBanker(kind)
+  local types = field(Enum, "PlayerInteractionType")
+  if type(types) ~= "table" then return false end
+  return kind == types.Banker or kind == types.AccountBanker or kind == types.CharacterBanker
+end
+
+function handlers.PLAYER_INTERACTION_MANAGER_FRAME_SHOW(kind)
+  if isBanker(kind) then
+    bankOpen = true
+    scanBank()
+  end
+end
+
+function handlers.PLAYER_INTERACTION_MANAGER_FRAME_HIDE(kind)
+  if isBanker(kind) then bankOpen = false end
 end
 
 function handlers.BAG_UPDATE_DELAYED()
