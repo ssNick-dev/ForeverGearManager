@@ -51,6 +51,31 @@ function GetCombatRating(i) return i == 6 and 30 or 0 end
 function GetCombatRatingBonus() return 3 end
 function GetInventoryItemLink(_, slot) return EQUIPPED[slot] and link(EQUIPPED[slot]) end
 
+-- Talents as the talent frame reads them: name, icon, tier, column, rank, max.
+local TALENTS = {
+  { { "Improved Heroic Strike", 1, 1, 0, 3 }, { "Deflection", 1, 2, 2, 5 } },
+  { { "Booming Voice", 1, 2, 0, 5 }, { "Cruelty", 1, 3, 5, 5 } },
+  { { "Shield Specialization", 1, 2, 5, 5 }, { "Anticipation", 2, 1, 5, 5 } },
+}
+local TAB_NAMES = { "Arms", "Fury", "Protection" }
+function GetNumTalentTabs() return #TALENTS end
+function GetNumTalents(tab) return #TALENTS[tab] end
+function GetTalentTabInfo(tab) return TAB_NAMES[tab], 132292, 0 end
+function GetTalentInfo(tab, i)
+  local t = TALENTS[tab][i]
+  return t[1], 132292, t[2], t[3], t[4], t[5]
+end
+local AURAS = {
+  { name = "Mark of the Wild", spellId = 9885, applications = 0, points = { 385, 16 } },
+  { name = "Blessing of Kings", spellId = 20217, applications = 0, points = {} },
+}
+C_UnitAuras = {
+  GetAuraDataByIndex = function(unit, i, filter)
+    if unit ~= "player" or filter ~= "HELPFUL" then return nil end
+    return AURAS[i]
+  end,
+}
+
 C_Item = {
   GetItemInfo = function(l)
     local it = ITEMS[idOf(l)]

@@ -28,6 +28,8 @@ export interface ItemInstance {
   count: number
   location: Location
   stats: Record<string, number>
+  /** What the item's enchant adds, from the tooltip. Not part of stats. */
+  enchantStats?: Record<string, number>
   statSource: StatSource
   tip?: string[]
 }
@@ -42,6 +44,28 @@ export interface Character {
   raceName?: string
   level?: number
   faction?: string
+}
+
+/** Points in one talent, as the game's talent frame reports them. */
+export interface TalentPoint {
+  /** Tree number from 1. */
+  tab: number
+  tabName?: string
+  index?: number
+  name: string
+  /** Row and column in the tree, from 1. */
+  tier?: number
+  column?: number
+  rank: number
+  maxRank?: number
+}
+
+/** A buff that was on the character at export. */
+export interface AuraInfo {
+  id?: number
+  name?: string
+  stacks?: number
+  points?: number[]
 }
 
 export interface AddonMeta {
@@ -62,6 +86,10 @@ export interface Snapshot {
   character: Character
   sheet: Record<string, unknown>
   items: ItemInstance[]
+  /** Absent when the export predates talents (addon before 0.1.4) or the client could not read them. */
+  talents?: TalentPoint[]
+  /** Buffs active at export; absent before addon 0.1.4. */
+  auras?: AuraInfo[]
   /** Unix seconds, from the game client. */
   exportedAt: number
   /** Unix seconds of the last bank visit, absent if the bank was never scanned. */

@@ -1,0 +1,195 @@
+{
+ "source": "wowsims/forever assets/database/db.json, commit b228273 (MIT). Stat indices from sim/core/stats/stats.go; bonus armor (28) merged into armor.",
+ "items": {
+  "12936": {
+   "name": "Battleborn Armbraces",
+   "stats": {
+    "spirit": 7,
+    "hit": 10,
+    "crit": 14,
+    "armor": 287
+   }
+  },
+  "13375": {
+   "name": "Crest of Retribution",
+   "stats": {
+    "strength": 14,
+    "block": 6,
+    "blockValue": 38,
+    "armor": 2057
+   }
+  },
+  "13498": {
+   "name": "Handcrafted Mastersmith Leggings",
+   "stats": {
+    "strength": 25,
+    "stamina": 12,
+    "expertise": 10,
+    "armor": 548
+   }
+  },
+  "13952": {
+   "name": "Iceblade Hacker",
+   "stats": {}
+  },
+  "17713": {
+   "name": "Blackstone Ring",
+   "stats": {
+    "stamina": 6,
+    "attackPower": 20,
+    "hit": 10
+   }
+  },
+  "19325": {
+   "name": "Don Julio's Band",
+   "stats": {
+    "stamina": 10,
+    "attackPower": 14,
+    "hit": 10,
+    "crit": 14
+   }
+  },
+  "22150": {
+   "name": "Beads of Ogre Might",
+   "stats": {
+    "stamina": 7,
+    "attackPower": 24,
+    "hit": 10
+   }
+  },
+  "22321": {
+   "name": "Heart of Wyrmthalak",
+   "stats": {}
+  },
+  "226857": {
+   "name": "Battleboots of Heroism",
+   "stats": {
+    "strength": 20,
+    "stamina": 20,
+    "hit": 10,
+    "armor": 470
+   }
+  },
+  "226861": {
+   "name": "Gauntlets of Heroism",
+   "stats": {
+    "strength": 18,
+    "stamina": 14,
+    "crit": 14,
+    "armor": 393
+   }
+  },
+  "226862": {
+   "name": "Breastplate of Heroism",
+   "stats": {
+    "strength": 21,
+    "agility": 13,
+    "stamina": 26,
+    "hit": 10,
+    "armor": 684
+   }
+  },
+  "226867": {
+   "name": "Pauldrons of Heroism",
+   "stats": {
+    "strength": 12,
+    "agility": 10,
+    "stamina": 18,
+    "defense": 5,
+    "armor": 507
+   }
+  },
+  "226869": {
+   "name": "Faceguard of Heroism",
+   "stats": {
+    "strength": 18,
+    "stamina": 33,
+    "defense": 9,
+    "armor": 556
+   }
+  },
+  "272414": {
+   "name": "Howler's Furs",
+   "stats": {
+    "stamina": 8,
+    "attackPower": 28,
+    "hit": 10,
+    "armor": 46
+   }
+  },
+  "272437": {
+   "name": "Adaptive Combat Assistant",
+   "stats": {
+    "expertise": 11
+   }
+  },
+  "276742": {
+   "name": "Girdle of Extracted Answers",
+   "stats": {
+    "strength": 12,
+    "stamina": 15,
+    "armor": 313
+   }
+  },
+  "280020": {
+   "name": "Deep Jungle Rifle",
+   "stats": {
+    "stamina": 5,
+    "attackPower": 14,
+    "hit": 5
+   }
+  }
+ },
+ "enchants": {
+  "823": {
+   "name": "Enchant Bracer - Lesser Strength",
+   "stats": {
+    "strength": 4
+   }
+  },
+  "849": {
+   "name": "Enchant Cloak - Lesser Agility",
+   "stats": {
+    "agility": 3
+   }
+  },
+  "928": {
+   "name": "Enchant Chest - Stats",
+   "stats": {
+    "strength": 3,
+    "agility": 3,
+    "stamina": 3,
+    "intellect": 3,
+    "spirit": 3
+   }
+  },
+  "929": {
+   "name": "Enchant Bracer - Greater Stamina",
+   "stats": {
+    "stamina": 7
+   }
+  },
+  "1704": {
+   "name": "Thorium Shield Spike",
+   "stats": {}
+  },
+  "1900": {
+   "name": "Enchant Weapon - Crusader",
+   "stats": {}
+  },
+  "8490": {
+   "name": "Rugged Armor Kit",
+   "stats": {
+    "stamina": 5,
+    "armor": 40
+   }
+  },
+  "8491": {
+   "name": "Forceful Rugged Armor Kit",
+   "stats": {
+    "attackPower": 10,
+    "armor": 40
+   }
+  }
+ }
+}

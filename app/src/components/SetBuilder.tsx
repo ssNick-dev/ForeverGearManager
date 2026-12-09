@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { hasTalentData, resolveAuras, resolveTalents, talentSummary } from '../engine/modifiers'
 import { RULES } from '../engine/rules'
 import {
   assign, candidates, checkBaselines, equippedSet, fromSaved, itemsByUid, offHandBlocked,
@@ -67,10 +68,36 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
   }, [characterKey, stored, set, byUid])
 
   const extras = stored.includeSheetExtras ?? false
+  const exported = snapshot.talents !== undefined || snapshot.auras !== undefined
+  const useTalents = stored.talents !== false
+  const useBuffs = stored.buffs !== false
+  const disabledAuras = useMemo(() => stored.disabledAuras ?? [], [stored.disabledAuras])
   const lines = useMemo(
-    () => statLines(set, snapshot, { includeSheetExtras: extras }),
-    [set, snapshot, extras],
+    () =>
+      statLines(set, snapshot, {
+        // The sheet correction stands in for talents and buffs on older exports only.
+        includeSheetExtras: extras && !exported,
+        talents: useTalents,
+        buffs: useBuffs,
+        disabledAuras,
+      }),
+    [set, snapshot, extras, exported, useTalents, useBuffs, disabledAuras],
   )
+  const talents = useMemo(() => {
+    const mainHand = set.mainHand ? byUid.get(set.mainHand) : undefined
+    const offHand = set.offHand ? byUid.get(set.offHand) : undefined
+    return resolveTalents(snapshot.character.class, snapshot.talents, {
+      mainHand,
+      shield: offHand?.slot === 'Shield' && mainHand?.slot !== 'Two-Hand',
+    })
+  }, [set, byUid, snapshot])
+  const auras = useMemo(() => resolveAuras(snapshot.auras), [snapshot])
+  const countedTalents = talents.filter((t) => t.effects.length > 0)
+  const toggleAura = (id: number) =>
+    setStored({
+      ...stored,
+      disabledAuras: disabledAuras.includes(id) ? disabledAuras.filter((x) => x !== id) : [...disabledAuras, id],
+    })
   const hasSheet = Object.keys(snapshot.sheet).length > 0
   const orderedLines = orderStatKeys(lines.map((l) => l.stat)).map((stat) => lines.find((l) => l.stat === stat)!)
   const results = checkBaselines(stored.baselines, lines)
@@ -256,23 +283,106 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
           </div>
 
           <div className="sheet-foot">
-            {usesTables && hasSheet && (
-              <label className="check-label">
-                <input
-                  type="checkbox"
-                  checked={extras}
-                  onChange={(e) => setStored({ ...stored, includeSheetExtras: e.target.checked })}
-                />
-                Add talents and buffs seen in game at export
-              </label>
+            {usesTables && exported && (
+              <div className="extras">
+                <div className="extras-block">
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      checked={useTalents}
+                      disabled={snapshot.talents === undefined}
+                      onChange={(e) => setStored({ ...stored, talents: e.target.checked })}
+                    />
+                    Talents{' '}
+                    <span className="muted">
+                      {snapshot.talents === undefined
+                        ? 'could not be read from the game'
+                        : talentSummary(snapshot.character.class, snapshot.talents)}
+                    </span>
+                  </label>
+                  {snapshot.talents !== undefined && !hasTalentData(snapshot.character.class) && (
+                    <p className="muted small">No talent data for this class yet.</p>
+                  )}
+                  {countedTalents.length > 0 && (
+                    <ul className={useTalents ? 'extras-list' : 'extras-list off'}>
+                      {countedTalents.map((t) => (
+                        <li key={`${t.tree}.${t.name}`} className={t.inactive ? 'off' : ''}>
+                          <span>
+                            {t.name} {t.rank}/{t.max}
+                          </span>
+                          <span className="muted">{t.inactive ? t.inactive : t.effects.join(', ')}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {snapshot.talents !== undefined && hasTalentData(snapshot.character.class) && (
+                    <p className="muted small">
+                      {countedTalents.length === 0 ? 'None of your talents change these numbers. ' : ''}
+                      Talents that only change abilities are not listed.
+                    </p>
+                  )}
+                </div>
+                <div className="extras-block">
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      checked={useBuffs}
+                      disabled={auras.length === 0}
+                      onChange={(e) => setStored({ ...stored, buffs: e.target.checked })}
+                    />
+                    Buffs at export <span className="muted">{auras.length === 0 ? 'none' : auras.length}</span>
+                  </label>
+                  {auras.length > 0 && (
+                    <ul className={useBuffs ? 'extras-list' : 'extras-list off'}>
+                      {auras.map((a, i) => {
+                        const id = a.id
+                        const on = id === undefined || !disabledAuras.includes(id)
+                        return (
+                          <li key={`${id ?? a.name}.${i}`} className={on && a.source !== 'none' ? '' : 'off'}>
+                            <label className="check-label">
+                              <input
+                                type="checkbox"
+                                checked={on && a.source !== 'none'}
+                                disabled={!useBuffs || a.source === 'none' || id === undefined}
+                                onChange={() => id !== undefined && toggleAura(id)}
+                              />
+                              {a.name}
+                            </label>
+                            <span className="muted">
+                              {a.source === 'none'
+                                ? 'no effect on these numbers known'
+                                : a.effects.join(', ') + (a.source === 'observed' ? ' (measured in game)' : '')}
+                            </span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
+            {usesTables && !exported && hasSheet && (
+              <>
+                <p className="notice small">
+                  This export has no talents or buffs. Update the addon to 0.1.4 and export again to have them
+                  counted one by one.
+                </p>
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    checked={extras}
+                    onChange={(e) => setStored({ ...stored, includeSheetExtras: e.target.checked })}
+                  />
+                  Add talents and buffs seen in game at export
+                </label>
+              </>
             )}
             <p className="muted small">
               {usesTables ? (
                 <>
                   Totals are level 60 base stats for your class and race plus item stats, with base stat tables
-                  from <a href="https://github.com/wowsims/forever">WoWSims Forever</a>. Talents and buffs are
-                  left out unless you tick the box, which adds whatever the game's own sheet showed beyond base
-                  and items when you exported.
+                  from <a href="https://github.com/wowsims/forever">WoWSims Forever</a>. Talent and buff amounts
+                  come from the same game data. Untick a buff to plan without it.
                 </>
               ) : (
                 <>
