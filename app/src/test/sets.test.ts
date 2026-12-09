@@ -109,15 +109,31 @@ describe('sets', () => {
     expect(line(lines, 'parry').value).toBe(7.2)
   })
 
-  it('falls back to the character sheet below level 60, where no tables exist', () => {
-    const snapshot = sample({ stamina: 60, healthMax: 800 })
+  it('below level 60 uses the character sheet for per-level bases and exact rating maths', () => {
+    const snapshot = sample({ stamina: 60, agility: 40, healthMax: 800, armor: 900, dodge: 5, crit: 4 })
     snapshot.character.level = 17
     const set = assign(equippedSet(snapshot), 'head', find(snapshot, "Gyth's Skull"))
     const lines = statLines(set, snapshot)
     expect(line(lines, 'stamina')).toMatchObject({ value: 57, basis: 'sheet', delta: -3 })
     expect(line(lines, 'health')).toMatchObject({ value: 755, basis: 'sheet' })
-    expect(line(lines, 'defense')).toMatchObject({ value: 85 + 35, basis: 'rule' })
-    expect(line(lines, 'hit')).toMatchObject({ value: 20, unit: '', basis: 'gear' })
+    // Armor: +21 on the item, -9 Agility at 2 armor each.
+    expect(line(lines, 'armor')).toMatchObject({ value: 903, basis: 'sheet' })
+    expect(line(lines, 'defense')).toMatchObject({ value: 85 + 35, basis: 'rule', delta: 6 })
+    expect(line(lines, 'hit')).toMatchObject({ value: 2, unit: '%', basis: 'rule' })
+    // Parry: 5 base plus 35 Defense above base at 0.04 each.
+    expect(line(lines, 'parry')).toMatchObject({ value: 6.4, unit: '%' })
+    // Dodge: the sheet's 5% plus 6 more Defense.
+    expect(line(lines, 'dodge')).toMatchObject({ value: 5.24, basis: 'sheet', unit: '%' })
+    expect(line(lines, 'crit')).toMatchObject({ value: 4, basis: 'sheet' })
+  })
+
+  it('below level 60 without a sheet shows attributes as items only', () => {
+    const snapshot = sample()
+    snapshot.character.level = 17
+    const lines = statLines(equippedSet(snapshot), snapshot)
+    expect(line(lines, 'stamina')).toMatchObject({ value: 199, basis: 'gear' })
+    expect(line(lines, 'dodge')).toMatchObject({ value: 2, unit: '%', basis: 'gear' })
+    expect(lines.find((l) => l.stat === 'health')).toBeUndefined()
   })
 
   it('falls back when the race is not recognised', () => {
@@ -125,6 +141,7 @@ describe('sets', () => {
     snapshot.character.race = 'Mystery'
     snapshot.character.raceName = 'Mystery'
     expect(line(statLines(equippedSet(snapshot), snapshot), 'stamina').basis).toBe('gear')
+    expect(line(statLines(equippedSet(snapshot), snapshot), 'hit')).toMatchObject({ value: 2, unit: '%' })
   })
 
   it('checks baselines against totals, in percent where the stat is a percent', () => {

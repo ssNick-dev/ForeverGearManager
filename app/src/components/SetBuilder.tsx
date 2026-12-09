@@ -23,12 +23,12 @@ const BASIS_NOTE = {
   gear: 'items only',
 } as const
 
-const BASIS_TAG = { table: '', sheet: 'from sheet', rule: 'from level', gear: 'items only' } as const
+const BASIS_TAG = { table: '', sheet: 'from sheet', rule: '', gear: 'items only' } as const
 
 const BASIS_HELP = {
   table: 'Level 60 class and race base stats plus item stats.',
   sheet: "Your character's own total as the game reported it at export, adjusted for the gear you swap.",
-  rule: 'Base worked out from your level, plus item stats.',
+  rule: 'Worked out from item stats with the game conversion rates, plus a base that follows from level.',
   gear: 'Sum of item stats. No base value is known for this stat at your level.',
 } as const
 
@@ -359,8 +359,10 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                 </>
               ) : (
                 <>
-                  Base stat tables exist only for level 60, so at this level totals marked from sheet use your
-                  character's own numbers from the game, and rows marked items only add up item stats.
+                  Hit, expertise, parry, block and Defense are worked out from items with the game's own
+                  conversion rates, which are the same at every level. Attributes, health, armor, crit and dodge
+                  depend on a per-level base that only the game knows, so rows marked from sheet start from your
+                  character's own numbers at export and move with the gear you swap.
                 </>
               )}
             </p>
