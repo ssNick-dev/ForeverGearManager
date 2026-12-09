@@ -35,7 +35,7 @@ const MEANINGFUL = new Set(['strength', 'agility', 'stamina', 'intellect', 'spir
 const keep = (stats: Record<string, number>) =>
   Object.fromEntries(Object.entries(stats).filter(([k, v]) => MEANINGFUL.has(k) && v))
 
-for (const fixture of ['nightelf-warrior-60.txt', 'randy-nightelf-warrior-60-v0.1.3.txt']) {
+for (const fixture of ['nightelf-warrior-60.txt', 'nightelf-warrior-60-v0.1.3.txt']) {
   describe(`validation against the live game: ${fixture}`, () => {
     const snapshot = load(fixture)
     const equipped = snapshot.items.filter((i) => i.location === 'equipped')

@@ -1,6 +1,9 @@
 import {
   CLASS_BASE, CONVERSIONS, dodgePerAgility, PRIMARIES, racialBonuses, raceOffsets, RATING_PER, TABLE_LEVEL,
 } from './baseStats'
+import {
+  auraModifiers, emptyModifiers, mergeModifiers, resolveAuras, resolveTalents, talentModifiers, type Modifiers,
+} from './modifiers'
 import { RULES } from './rules'
 import { fromEnchant } from '../lib/stats'
 import type { ItemInstance, Snapshot } from '../lib/types'
@@ -178,18 +181,23 @@ function tableTotals(
   racial: ReturnType<typeof racialBonuses>,
   shield: boolean,
   bonus: Bonus,
+  mods: Modifiers = emptyModifiers(),
 ): Record<string, Total> {
   const row = CLASS_BASE[classToken]
   const g = (stat: string) => gear[stat] ?? 0
-  const b = (stat: string) => bonus[stat] ?? 0
+  // Talents and buffs (mods.flat) and the legacy sheet correction (bonus).
+  const b = (stat: string) => (bonus[stat] ?? 0) + (mods.flat[stat] ?? 0)
   const out: Record<string, Total> = {}
   const put = (stat: string, value: number, unit: '' | '%' = '') => {
     out[stat] = { value: round(value), unit, basis: 'table' }
   }
 
   for (const stat of PRIMARIES) {
-    const multiplier = stat === 'spirit' ? racial.spiritMultiplier : 1
-    put(stat, Math.floor((row[stat] + (race[stat] ?? 0) + g(stat)) * multiplier) + b(stat))
+    // Flat buffs go in before percent ones: with Mark of the Wild and
+    // Blessing of Kings up, the live sheet matches (base + items + 16) x 1.1.
+    const multiplier = (stat === 'spirit' ? racial.spiritMultiplier : 1) * (mods.attributeMultiplier[stat] ?? 1)
+    const flat = mods.attributeFlat[stat] ?? 0
+    put(stat, Math.floor(round4((row[stat] + (race[stat] ?? 0) + g(stat) + flat) * multiplier)) + (bonus[stat] ?? 0))
   }
   const strength = out.strength.value
   const agility = out.agility.value
@@ -207,7 +215,7 @@ function tableTotals(
   put('defense', defense)
   const fromDefense = (defense - CONVERSIONS.baseDefense) * CONVERSIONS.avoidancePerDefense
 
-  put('hit', g('hit') / RATING_PER.hit, '%')
+  put('hit', g('hit') / RATING_PER.hit + (mods.flat.hit ?? 0), '%')
   put('expertise', g('expertise') / RATING_PER.expertise + b('expertise'), '%')
   put('crit', row.baseCrit + racial.crit + agility * row.critPerAgility + g('crit') / RATING_PER.crit + b('crit'), '%')
   put(
@@ -237,6 +245,12 @@ const CORRECTED_FIRST = PRIMARIES as readonly string[]
 const CORRECTED_THEN = ['health', 'armor', 'defense', 'attackPower', 'expertise', 'crit', 'dodge', 'parry', 'block', 'blockValue']
 
 export interface TotalsOptions {
+  /** Apply the talents in the export. On unless set to false. */
+  talents?: boolean
+  /** Apply the buffs that were up at export. On unless set to false. */
+  buffs?: boolean
+  /** Spell ids of buffs to leave out. */
+  disabledAuras?: readonly number[]
   /**
    * Add whatever the game's sheet showed beyond base stats and items at
    * export: talents, and any buffs that were active at that moment.
@@ -253,8 +267,17 @@ function tableBased(set: GearSet, snapshot: Snapshot, byUid: Map<string, ItemIns
   const worn = equippedSet(snapshot)
   const wornGear = gearTotals(worn, byUid)
   const wornShield = hasShield(worn, byUid)
-  const compute = (gear: Record<string, number>, shield: boolean, bonus: Bonus) =>
-    tableTotals(gear, classToken, race, racial, shield, bonus)
+  const buffMods = options.buffs === false ? emptyModifiers() : auraModifiers(resolveAuras(snapshot.auras), options.disabledAuras)
+  const modsFor = (s: GearSet): Modifiers => {
+    if (options.talents === false) return buffMods
+    const mainHand = s.mainHand ? byUid.get(s.mainHand) : undefined
+    const resolved = resolveTalents(classToken, snapshot.talents, { mainHand, shield: hasShield(s, byUid) })
+    return mergeModifiers(talentModifiers(resolved), buffMods)
+  }
+  const wornMods = modsFor(worn)
+  const setMods = modsFor(set)
+  const compute = (gear: Record<string, number>, shield: boolean, bonus: Bonus, mods: Modifiers = wornMods) =>
+    tableTotals(gear, classToken, race, racial, shield, bonus, mods)
 
   const bonus: Bonus = {}
   if (options.includeSheetExtras) {
@@ -268,7 +291,7 @@ function tableBased(set: GearSet, snapshot: Snapshot, byUid: Map<string, ItemIns
   }
   const gear = gearTotals(set, byUid)
   return {
-    totals: compute(gear, hasShield(set, byUid), bonus),
+    totals: compute(gear, hasShield(set, byUid), bonus, setMods),
     reference: compute(wornGear, wornShield, bonus),
     gear,
     bonus,
@@ -446,4 +469,9 @@ export function fromSaved(saved: SavedSet, items: ItemInstance[]): { set: GearSe
 
 function round(n: number): number {
   return Math.round(n * 100) / 100
+}
+
+/** Clears binary noise (329.99999999999994) before a floor. */
+function round4(n: number): number {
+  return Math.round(n * 10000) / 10000
 }
