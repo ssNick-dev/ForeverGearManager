@@ -30,7 +30,7 @@ export function Privacy() {
 
       <h2>Other services</h2>
       <p>
-        Item icons and tooltips come from Wowhead. To show them, your browser sends item IDs, and nothing else from
+        Item icons come from Wowhead. To show them, your browser sends item IDs, and nothing else from
         your export, to Wowhead. Wowhead’s own privacy policy applies to those requests. The site itself is hosted on
         GitHub Pages.
       </p>
