@@ -16,6 +16,18 @@ const RIGHT = ['hands', 'waist', 'legs', 'feet', 'finger1', 'finger2', 'trinket1
 const BOTTOM = ['mainHand', 'offHand', 'ranged']
 const SLOT = new Map(SET_SLOTS.map((s) => [s.id, s]))
 
+const BASIS_NOTE = {
+  sheet: 'character total',
+  rule: 'level base plus items, no talents',
+  gear: 'items only',
+} as const
+
+const BASIS_HELP = {
+  sheet: '',
+  rule: 'Base worked out from your level, plus item stats. Talents and racial bonuses are not included.',
+  gear: 'Sum of item stats. No base value is known for this stat yet.',
+} as const
+
 function signed(n: number): string {
   return (n > 0 ? '+' : '−') + formatStat(Math.abs(n))
 }
@@ -279,7 +291,8 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                 </div>
                 <div className="muted small">
                   {r.met ? `${formatStat(r.margin)} over` : `${formatStat(-r.margin)} short`}
-                  {r.basis === 'gear' ? ' · counts gear only' : ' · character total'}
+                  {' · '}
+                  {BASIS_NOTE[r.basis]}
                 </div>
               </div>
             ))}
@@ -332,7 +345,12 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                   <tr key={line.stat}>
                     <td>
                       {statLabel(line.stat)}
-                      {line.total === undefined && <span className="muted small"> gear</span>}
+                      {line.basis !== 'sheet' && (
+                        <span className="muted small" title={BASIS_HELP[line.basis]}>
+                          {' '}
+                          {line.basis === 'rule' ? 'from level' : 'items only'}
+                        </span>
+                      )}
                     </td>
                     <td className="num">{formatStat(line.total ?? line.gear)}</td>
                     <td className={`num ${line.delta > 0 ? 'gain' : line.delta < 0 ? 'loss' : 'muted'}`}>
@@ -343,8 +361,10 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
               </tbody>
             </table>
             <p className="muted small">
-              Rows marked gear add up items only. Other rows are your character total, taken from the game's own
-              sheet at export and adjusted for the gear you swap.
+              Every total is item stats plus a base. The base comes from your character as the game reported it
+              at export. Rows marked from level use a rule instead (Defense starts at{' '}
+              {RULES.baseDefensePerLevel.value} per level, hit at {RULES.baseHit.value}) and leave out talents and
+              racials. Rows marked items only have no known base yet.
               {health !== undefined && ` Health assumes ${RULES.healthPerStamina.value} per Stamina.`}
             </p>
           </section>

@@ -64,16 +64,42 @@ describe('sets', () => {
     // Helm of Valor (23 Sta, no Def) out, Gyth's Skull (20 Sta, 6 Def) in.
     expect(lines.find((l) => l.stat === 'stamina')).toMatchObject({ delta: -3, total: 297 })
     expect(lines.find((l) => l.stat === 'defense')).toMatchObject({ delta: 6, total: 335 })
-    expect(lines.find((l) => l.stat === 'hit')!.total).toBeUndefined()
+    expect(lines.find((l) => l.stat === 'stamina')!.basis).toBe('sheet')
+    const dodge = lines.find((l) => l.stat === 'dodge')!
+    expect(dodge.basis).toBe('gear')
+    expect(dodge.total).toBeUndefined()
     expect(estimatedHealth(set, snapshot)).toBe(5000 - 3 * 15)
   })
 
-  it('checks baselines against the total when known and the gear sum otherwise', () => {
-    const snapshot = sample({ defense: 329 })
+  it('works out Defense and hit from level and items when the sheet lacks them', () => {
+    const snapshot = sample()
     const lines = statLines(equippedSet(snapshot), snapshot)
-    const results = checkBaselines({ defense: 440, hit: 2 }, lines)
-    expect(results[0]).toMatchObject({ basis: 'total', value: 329, met: false, margin: -111 })
-    expect(results[1]).toMatchObject({ basis: 'gear', value: 2, met: true, margin: 0 })
+    // Level 60: base 300, plus 29 Defense on the equipped gear.
+    expect(lines.find((l) => l.stat === 'defense')).toMatchObject({ basis: 'rule', total: 329, gear: 29 })
+    expect(lines.find((l) => l.stat === 'hit')).toMatchObject({ basis: 'rule', total: 2 })
+  })
+
+  it('shows base Defense even with no Defense on any item', () => {
+    const snapshot = sample()
+    snapshot.items = snapshot.items.map((i) => ({ ...i, stats: { stamina: 1 } }))
+    snapshot.character.level = 17
+    const defense = statLines(equippedSet(snapshot), snapshot).find((l) => l.stat === 'defense')
+    expect(defense).toMatchObject({ basis: 'rule', total: 85, gear: 0 })
+  })
+
+  it('prefers the game sheet over the level rule', () => {
+    const snapshot = sample({ defense: 349 })
+    const defense = statLines(equippedSet(snapshot), snapshot).find((l) => l.stat === 'defense')
+    expect(defense).toMatchObject({ basis: 'sheet', total: 349 })
+  })
+
+  it('checks baselines against the best total available', () => {
+    const snapshot = sample()
+    const lines = statLines(equippedSet(snapshot), snapshot)
+    const results = checkBaselines({ defense: 440, hit: 2, dodge: 5 }, lines)
+    expect(results[0]).toMatchObject({ basis: 'rule', value: 329, met: false, margin: -111 })
+    expect(results[1]).toMatchObject({ basis: 'rule', value: 2, met: true, margin: 0 })
+    expect(results[2]).toMatchObject({ basis: 'gear', value: 2, met: false })
   })
 
   it('restores a saved set after a re-import moved items around', () => {

@@ -108,35 +108,64 @@ const SHEET_KEYS: Record<string, string> = {
   defense: 'defense',
 }
 
+/**
+ * Where a line's total comes from:
+ * sheet = the game's own character total at export, adjusted for swapped gear;
+ * rule  = a base worked out from level by a rule in rules.ts, plus gear;
+ * gear  = no base is known, so the number is the sum over items only.
+ */
+export type Basis = 'sheet' | 'rule' | 'gear'
+
 export interface StatLine {
   stat: string
   /** Sum over the set's items. */
   gear: number
   /** Change in the gear sum compared with the equipped set. */
   delta: number
-  /**
-   * Estimated character total with this set on. Only present for stats the
-   * game reported on the sheet at export time.
-   */
+  /** Character total with this set on, when basis is sheet or rule. */
   total?: number
+  basis: Basis
+}
+
+/** Bases that follow from level alone, for stats the sheet did not report. */
+function ruleBase(stat: string, level: number | undefined): number | undefined {
+  if (stat === 'defense' && level) return level * RULES.baseDefensePerLevel.value
+  if (stat === 'hit') return RULES.baseHit.value
+  return undefined
 }
 
 /**
- * Character totals are estimated without knowing race, talents or buffs:
- * whatever the sheet showed beyond the equipped gear is treated as a fixed
- * base and the set's gear is added on top. Exact for stats that add up
- * linearly, and it carries any buffs that were active at export.
+ * Totals are item stats plus a base. Race, class and level bases for
+ * Strength, Stamina and the like are not published for WoW Forever, so the
+ * base is read from the character itself: whatever the game's sheet showed
+ * beyond the equipped gear. That is exact for this character, and it
+ * includes talents and any buffs active at export. Where the sheet has no
+ * value but a rule gives the base from level, the rule is used.
  */
 export function statLines(set: GearSet, snapshot: Snapshot): StatLine[] {
   const byUid = itemsByUid(snapshot.items)
   const worn = gearTotals(equippedSet(snapshot), byUid)
   const gear = gearTotals(set, byUid)
   const stats = new Set([...Object.keys(worn), ...Object.keys(gear)])
+  // Defense has a base even when no item carries it.
+  if (snapshot.character.level) stats.add('defense')
   const lines: StatLine[] = []
   for (const stat of stats) {
-    const line: StatLine = { stat, gear: gear[stat] ?? 0, delta: round((gear[stat] ?? 0) - (worn[stat] ?? 0)) }
+    const line: StatLine = {
+      stat,
+      gear: gear[stat] ?? 0,
+      delta: round((gear[stat] ?? 0) - (worn[stat] ?? 0)),
+      basis: 'gear',
+    }
     const sheetValue = snapshot.sheet[SHEET_KEYS[stat] ?? '']
-    if (typeof sheetValue === 'number') line.total = round(sheetValue + line.delta)
+    const base = ruleBase(stat, snapshot.character.level)
+    if (typeof sheetValue === 'number') {
+      line.total = round(sheetValue + line.delta)
+      line.basis = 'sheet'
+    } else if (base !== undefined) {
+      line.total = round(base + line.gear)
+      line.basis = 'rule'
+    }
     lines.push(line)
   }
   return lines
@@ -154,8 +183,7 @@ export interface BaselineResult {
   stat: string
   min: number
   value: number
-  /** Whether value is the character total or only the gear sum. */
-  basis: 'total' | 'gear'
+  basis: Basis
   met: boolean
   margin: number
 }
@@ -163,14 +191,14 @@ export interface BaselineResult {
 export function checkBaselines(baselines: Record<string, number>, lines: StatLine[], health?: number): BaselineResult[] {
   return Object.entries(baselines).map(([stat, min]) => {
     let value: number
-    let basis: 'total' | 'gear'
+    let basis: Basis
     if (stat === 'health') {
       value = health ?? 0
-      basis = 'total'
+      basis = 'sheet'
     } else {
       const line = lines.find((l) => l.stat === stat)
       value = line?.total ?? line?.gear ?? 0
-      basis = line?.total !== undefined ? 'total' : 'gear'
+      basis = line?.basis ?? 'gear'
     }
     return { stat, min, value, basis, met: value >= min, margin: round(value - min) }
   })

@@ -19,6 +19,18 @@ export const RULES = {
     confidence: 'high',
     note: '140 above the base 300. Three community sources agree.',
   },
+  /** Defense a character has before gear: skill rises 5 per level when kept maxed. */
+  baseDefensePerLevel: {
+    value: 5,
+    confidence: 'medium',
+    note: 'Original WoW rule, consistent with the base of 300 at level 60. Assumes the skill is maxed. Talents are not included.',
+  },
+  /** Chance to hit a character has before gear. */
+  baseHit: {
+    value: 0,
+    confidence: 'medium',
+    note: 'No class starts with bonus hit. Racial and talent bonuses are not included.',
+  },
   /** Health gained per point of Stamina. */
   healthPerStamina: {
     value: 15,
