@@ -9,7 +9,7 @@
 -- from the export alone.
 
 local ADDON_NAME, ns = ...
-local VERSION = "0.1.3"
+local VERSION = "0.1.4"
 local PREFIX = "WIM1:"
 
 ForeverGearExportDB = ForeverGearExportDB or {}
@@ -306,6 +306,80 @@ local function sheet()
   return s
 end
 
+---------------------------------------------------------------------------
+-- Talents and buffs
+---------------------------------------------------------------------------
+
+-- Points spent in each talent, read with the talent frame's own calls.
+-- Returns nil when the client offers none of them, so the app can tell
+-- "no talents" apart from "could not read talents".
+local function talents()
+  if type(GetNumTalentTabs) ~= "function" or type(GetNumTalents) ~= "function"
+    or type(GetTalentInfo) ~= "function" then
+    return nil
+  end
+  local out = {}
+  local tabs = call(GetNumTalentTabs) or 0
+  for tab = 1, tabs do
+    local tabName
+    if type(GetTalentTabInfo) == "function" then
+      local a, b = call(GetTalentTabInfo, tab)
+      -- Older clients return the name first, newer ones an id first.
+      tabName = type(a) == "string" and a or (type(b) == "string" and b or nil)
+    end
+    local count = call(GetNumTalents, tab) or 0
+    for index = 1, count do
+      local name, _, tier, column, rank, maxRank = call(GetTalentInfo, tab, index)
+      if type(name) == "string" and type(rank) == "number" then
+        out[#out + 1] = {
+          tab = tab, tabName = tabName, index = index, name = name,
+          tier = tier, column = column, rank = rank, maxRank = maxRank,
+        }
+      end
+    end
+  end
+  return ns.array(out)
+end
+
+local function auraRecord(name, spellId, stacks, points)
+  if type(name) ~= "string" and type(spellId) ~= "number" then return nil end
+  local rec = { name = name, id = spellId }
+  if type(stacks) == "number" and stacks > 1 then rec.stacks = stacks end
+  if type(points) == "table" then
+    local list = {}
+    for i = 1, #points do
+      local value = plain(points[i])
+      if type(value) == "number" then list[#list + 1] = value end
+    end
+    if #list > 0 then rec.points = ns.array(list) end
+  end
+  return rec
+end
+
+-- Buffs on the character right now, by spell id.
+local function auras()
+  local out = {}
+  local byIndex = field(C_UnitAuras, "GetAuraDataByIndex")
+  if type(byIndex) == "function" then
+    for i = 1, 80 do
+      local data = call(byIndex, "player", i, "HELPFUL")
+      if type(data) ~= "table" then break end
+      local rec = auraRecord(plain(data.name), plain(data.spellId), plain(data.applications), data.points)
+      if rec then out[#out + 1] = rec end
+    end
+  elseif type(UnitBuff) == "function" then
+    for i = 1, 80 do
+      local name, _, stacks, _, _, _, _, _, _, spellId = call(UnitBuff, "player", i)
+      if name == nil then break end
+      local rec = auraRecord(name, spellId, stacks)
+      if rec then out[#out + 1] = rec end
+    end
+  else
+    return nil
+  end
+  return ns.array(out)
+end
+
 local API_CHECKS = {
   "C_Item.GetItemInfo", "C_Item.GetItemStats", "C_Item.GetItemInfoInstant",
   "C_Container.GetContainerItemInfo", "C_Container.GetContainerNumSlots",
@@ -314,6 +388,9 @@ local API_CHECKS = {
   "GetCombatRating", "GetCombatRatingBonus", "GetHitModifier", "GetExpertise",
   "GetDodgeChance", "GetParryChance", "GetBlockChance", "GetShieldBlock",
   "UnitStat", "UnitArmor", "UnitHealthMax", "issecretvalue",
+  "GetNumTalentTabs", "GetNumTalents", "GetTalentInfo", "GetTalentTabInfo",
+  "C_SpecializationInfo.GetTalentInfo", "C_ClassTalents.GetActiveConfigID", "C_Traits.GetNodeInfo",
+  "C_UnitAuras.GetAuraDataByIndex", "UnitBuff", "UnitAura",
 }
 
 local function resolve(path)
@@ -402,6 +479,8 @@ local function buildExport()
     exportedAt = time(),
     character = character(),
     sheet = sheet(),
+    talents = talents(),
+    auras = auras(),
     equipped = equipped,
     bags = bags,
     pending = pendingEquipped + pendingBags + (saved.bank and saved.bankPending or 0),

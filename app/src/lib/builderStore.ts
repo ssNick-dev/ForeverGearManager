@@ -8,6 +8,12 @@ export interface BuilderState {
   saved: { name: string; set: SavedSet }[]
   /** Add what the game sheet showed beyond base stats and items. Off by default. */
   includeSheetExtras?: boolean
+  /** Count exported talents. On unless false. */
+  talents?: boolean
+  /** Count buffs that were up at export. On unless false. */
+  buffs?: boolean
+  /** Spell ids of buffs switched off one by one. */
+  disabledAuras?: number[]
 }
 
 const key = (characterKey: string) => `wim.builder.v1.${characterKey}`
@@ -21,6 +27,9 @@ export function loadBuilder(characterKey: string): BuilderState {
         baselines: parsed.baselines ?? {},
         saved: parsed.saved ?? [],
         includeSheetExtras: parsed.includeSheetExtras === true,
+        talents: parsed.talents !== false,
+        buffs: parsed.buffs !== false,
+        disabledAuras: Array.isArray(parsed.disabledAuras) ? parsed.disabledAuras : [],
       }
     }
   } catch {
