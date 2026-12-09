@@ -32,7 +32,12 @@ export function ItemTile({ item, badgeStat, onHover }: Props) {
     >
       <ItemIcon item={item} />
       {item.count > 1 && <span className="tile-count">{item.count}</span>}
-      {badge !== undefined && <span className="tile-badge">{formatStat(badge)}</span>}
+      {item.location === 'bank' && <span className="tile-bank" title="In the bank" />}
+      {badge !== undefined ? (
+        <span className="tile-strip stat">{formatStat(badge)}</span>
+      ) : (
+        item.slot && item.ilvl !== undefined && <span className="tile-strip">{item.ilvl}</span>
+      )}
     </a>
   )
 }
