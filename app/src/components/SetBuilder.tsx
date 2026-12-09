@@ -10,6 +10,7 @@ import { CLASS_COLORS, formatStat } from '../lib/format'
 import { orderStatKeys, statLabel, statShort } from '../lib/stats'
 import { LOCATION_LABEL, type ItemInstance, type Snapshot } from '../lib/types'
 import { ItemIcon } from './ItemTile'
+import { wowheadLink } from '../lib/wowhead'
 import { ItemTooltip } from './ItemTooltip'
 
 // Laid out like the in-game character sheet: armor down the left, the rest
@@ -172,10 +173,19 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
     const isChanged = set[slotId] !== worn[slotId]
     const enchant = item && enchantOf(item)
     return (
-      <button
+      <a
         key={slotId}
+        role="button"
         className={`doll-slot ${side}${activeSlot === slotId ? ' on' : ''}`}
-        onClick={() => setActiveSlot(slotId)}
+        {...(item ? wowheadLink(item.itemId, item.link) : { href: '#' })}
+        onClick={(e) => {
+          // A plain click picks the slot; Ctrl or middle click opens Wowhead.
+          if (e.ctrlKey || e.metaKey || e.shiftKey) return
+          e.preventDefault()
+          setActiveSlot(slotId)
+        }}
+        target="_blank"
+        rel="noreferrer"
         aria-pressed={activeSlot === slotId}
         title={slot.label}
         onMouseEnter={(e) => item && setHover({ item, anchor: e.currentTarget.getBoundingClientRect() })}
@@ -197,7 +207,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
             <span className="doll-label">{slot.label}</span>
           )}
         </span>
-      </button>
+      </a>
     )
   }
 
@@ -445,9 +455,17 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                 const keys = orderStatKeys(Object.keys(item.stats)).slice(0, 5)
                 return (
                   <li key={item.uid}>
-                    <button
+                    <a
+                      role="button"
                       className={chosen ? 'option on' : 'option'}
-                      onClick={() => setSet(assign(set, activeSlot, item))}
+                      {...wowheadLink(item.itemId, item.link)}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => {
+                        if (e.ctrlKey || e.metaKey || e.shiftKey) return
+                        e.preventDefault()
+                        setSet(assign(set, activeSlot, item))
+                      }}
                       onMouseEnter={(e) => setHover({ item, anchor: e.currentTarget.getBoundingClientRect() })}
                       onMouseLeave={() => setHover(null)}
                     >
@@ -470,7 +488,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                         ))}
                       </span>
                       {chosen && <span className="chosen-mark">In this set</span>}
-                    </button>
+                    </a>
                   </li>
                 )
               })}
