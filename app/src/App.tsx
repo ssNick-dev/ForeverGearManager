@@ -4,17 +4,21 @@ import { Crest, Icon } from './components/Icons'
 import { ImportDialog } from './components/ImportDialog'
 import { Inventory } from './components/Inventory'
 import { SetBuilder } from './components/SetBuilder'
+import { Upgrades } from './components/Upgrades'
+import { Validation } from './components/Validation'
 import { deleteCharacter, groupByCharacter, loadSnapshots, saveSnapshots } from './lib/db'
 import { ago, CLASS_COLORS } from './lib/format'
 import { parseImport } from './lib/importer'
 import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
-type Screen = 'inventory' | 'builder' | 'check'
+type Screen = 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check'
 
-const SCREENS: { id: Screen; label: string; icon: 'inventory' | 'builder' | 'check'; blurb: string }[] = [
-  { id: 'inventory', label: 'Inventory', icon: 'inventory', blurb: 'Everything this character owns, worn or stored.' },
+const SCREENS: { id: Screen; label: string; icon: 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check'; blurb: string }[] = [
+  { id: 'inventory', label: 'Inventory', icon: 'inventory', blurb: 'All the gear this character owns, worn or stored.' },
   { id: 'builder', label: 'Set builder', icon: 'builder', blurb: 'Swap gear slot by slot and see the character sheet change.' },
+  { id: 'upgrades', label: 'Upgrades', icon: 'upgrades', blurb: 'Better items for each slot, ranked by your stat weights.' },
+  { id: 'validate', label: 'Validation', icon: 'validate', blurb: "The app's numbers checked against the game's own." },
   { id: 'check', label: 'Addon check', icon: 'check', blurb: 'What the export addon could read from the game.' },
 ]
 
@@ -199,6 +203,10 @@ export default function App() {
         <div className="page-body" key={`${screen}-${active?.uid ?? ''}`}>
           {!active ? (
             <Welcome onImport={() => setImporting(true)} onSample={() => accept(parseImport(sampleExport()))} />
+          ) : screen === 'validate' ? (
+            <Validation snapshot={active} />
+          ) : screen === 'upgrades' ? (
+            <Upgrades key={active.uid} snapshot={active} />
           ) : screen === 'check' ? (
             <AddonCheck snapshot={active} />
           ) : screen === 'builder' ? (

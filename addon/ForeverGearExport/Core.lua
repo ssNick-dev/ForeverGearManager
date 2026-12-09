@@ -9,7 +9,7 @@
 -- from the export alone.
 
 local ADDON_NAME, ns = ...
-local VERSION = "0.1.3"
+local VERSION = "0.1.5"
 local PREFIX = "WIM1:"
 
 ForeverGearExportDB = ForeverGearExportDB or {}
@@ -306,6 +306,175 @@ local function sheet()
   return s
 end
 
+---------------------------------------------------------------------------
+-- Talents and buffs
+---------------------------------------------------------------------------
+
+-- Talent tree names, where the client offers them. Optional: the app also
+-- knows the trees by their order.
+local function talentTabName(tab)
+  if type(GetTalentTabInfo) == "function" then
+    local a, b = call(GetTalentTabInfo, tab)
+    -- Older clients return the name first, newer ones an id first.
+    if type(a) == "string" then return a end
+    if type(b) == "string" then return b end
+  end
+  local bySpec = field(C_SpecializationInfo, "GetSpecializationInfo") or GetSpecializationInfo
+  if type(bySpec) == "function" then
+    local _, name = call(bySpec, tab)
+    if type(name) == "string" then return name end
+  end
+  return nil
+end
+
+-- WoW Forever (1.60.1) has no GetTalentInfo global. Talents are read with
+-- C_SpecializationInfo.GetTalentInfo, which takes a query table naming the
+-- tree and the talent's index in it, and returns a table or nil.
+local function talentsBySpecialization()
+  local get = field(C_SpecializationInfo, "GetTalentInfo")
+  if type(get) ~= "function" then return nil end
+  local out = {}
+  for tab = 1, 6 do
+    local tabName = talentTabName(tab)
+    local found, misses = 0, 0
+    for index = 1, 60 do
+      local info = call(get, { specializationIndex = tab, talentIndex = index, isInspect = false, isPet = false })
+      local name = type(info) == "table" and plain(info.name) or nil
+      if type(name) == "string" and name ~= "" then
+        found, misses = found + 1, 0
+        local rank = plain(info.rank)
+        out[#out + 1] = {
+          tab = tab, tabName = tabName, index = index, name = name,
+          tier = plain(info.tier), column = plain(info.column),
+          rank = type(rank) == "number" and rank or 0, maxRank = plain(info.maxRank),
+          spellId = plain(info.spellID), talentId = plain(info.talentID),
+        }
+      else
+        misses = misses + 1
+        -- A tree is a short run of indexes; a few empty ones in a row end it.
+        if misses >= 3 then break end
+      end
+    end
+    if found == 0 and tab > 1 then break end
+  end
+  return ns.array(out)
+end
+
+-- WoW Forever keeps talents in the trait system. Each purchased node has an
+-- entry whose definition id names the talent; the app knows every talent by
+-- that id, so no names or positions are needed. This is the same route the
+-- WowSims Exporter addon takes on Forever.
+local function talentsByTraits()
+  if type(C_Traits) ~= "table" then return nil end
+  local configID = call(field(C_ClassTalents, "GetActiveConfigID"))
+  if type(configID) ~= "number" then
+    local group = call(field(C_SpecializationInfo, "GetActiveSpecGroup")) or 1
+    configID = call(field(C_SpecializationInfo, "GetCombatConfigIDForSpecGroup"), group)
+  end
+  if type(configID) ~= "number" then return nil end
+  local config = call(C_Traits.GetConfigInfo, configID)
+  local treeIDs = type(config) == "table" and config.treeIDs or nil
+  if type(treeIDs) ~= "table" then return nil end
+  local out = {}
+  for _, treeID in ipairs(treeIDs) do
+    local nodes = call(C_Traits.GetTreeNodes, treeID)
+    for _, nodeID in ipairs(type(nodes) == "table" and nodes or {}) do
+      local node = call(C_Traits.GetNodeInfo, configID, nodeID)
+      if type(node) == "table" then
+        -- currentRank also counts ranks granted without spending points.
+        local rank = plain(node.currentRank) or plain(node.ranksPurchased) or 0
+        local entryID = type(node.activeEntry) == "table" and plain(node.activeEntry.entryID) or nil
+        if type(rank) == "number" and rank > 0 and entryID then
+          local entry = call(C_Traits.GetEntryInfo, configID, entryID)
+          local def = type(entry) == "table" and plain(entry.definitionID) or nil
+          if type(def) == "number" then
+            local rec = { def = def, rank = rank, maxRank = plain(node.maxRanks) }
+            local info = call(C_Traits.GetDefinitionInfo, def)
+            local spellId = type(info) == "table" and plain(info.spellID) or nil
+            if type(spellId) == "number" then
+              rec.spellId = spellId
+              local name = call(field(C_Spell, "GetSpellName"), spellId)
+              if type(name) == "string" then rec.name = name end
+            end
+            out[#out + 1] = rec
+          end
+        end
+      end
+    end
+  end
+  return ns.array(out)
+end
+
+-- Points spent in each talent. Returns nil when the client offers no way
+-- to read them, so the app can tell "no talents" apart from "could not
+-- read talents".
+local function talents()
+  local byTraits = talentsByTraits()
+  if byTraits and #byTraits > 0 then return byTraits end
+  if type(GetNumTalentTabs) ~= "function" or type(GetNumTalents) ~= "function"
+    or type(GetTalentInfo) ~= "function" then
+    local bySpec = talentsBySpecialization()
+    if bySpec and #bySpec > 0 then return bySpec end
+    -- An empty list from either route means "no points spent".
+    return byTraits or bySpec
+  end
+  local out = {}
+  local tabs = call(GetNumTalentTabs) or 0
+  for tab = 1, tabs do
+    local tabName = talentTabName(tab)
+    local count = call(GetNumTalents, tab) or 0
+    for index = 1, count do
+      local name, _, tier, column, rank, maxRank = call(GetTalentInfo, tab, index)
+      if type(name) == "string" and type(rank) == "number" then
+        out[#out + 1] = {
+          tab = tab, tabName = tabName, index = index, name = name,
+          tier = tier, column = column, rank = rank, maxRank = maxRank,
+        }
+      end
+    end
+  end
+  return ns.array(out)
+end
+
+local function auraRecord(name, spellId, stacks, points)
+  if type(name) ~= "string" and type(spellId) ~= "number" then return nil end
+  local rec = { name = name, id = spellId }
+  if type(stacks) == "number" and stacks > 1 then rec.stacks = stacks end
+  if type(points) == "table" then
+    local list = {}
+    for i = 1, #points do
+      local value = plain(points[i])
+      if type(value) == "number" then list[#list + 1] = value end
+    end
+    if #list > 0 then rec.points = ns.array(list) end
+  end
+  return rec
+end
+
+-- Buffs on the character right now, by spell id.
+local function auras()
+  local out = {}
+  local byIndex = field(C_UnitAuras, "GetAuraDataByIndex")
+  if type(byIndex) == "function" then
+    for i = 1, 80 do
+      local data = call(byIndex, "player", i, "HELPFUL")
+      if type(data) ~= "table" then break end
+      local rec = auraRecord(plain(data.name), plain(data.spellId), plain(data.applications), data.points)
+      if rec then out[#out + 1] = rec end
+    end
+  elseif type(UnitBuff) == "function" then
+    for i = 1, 80 do
+      local name, _, stacks, _, _, _, _, _, _, spellId = call(UnitBuff, "player", i)
+      if name == nil then break end
+      local rec = auraRecord(name, spellId, stacks)
+      if rec then out[#out + 1] = rec end
+    end
+  else
+    return nil
+  end
+  return ns.array(out)
+end
+
 local API_CHECKS = {
   "C_Item.GetItemInfo", "C_Item.GetItemStats", "C_Item.GetItemInfoInstant",
   "C_Container.GetContainerItemInfo", "C_Container.GetContainerNumSlots",
@@ -314,6 +483,12 @@ local API_CHECKS = {
   "GetCombatRating", "GetCombatRatingBonus", "GetHitModifier", "GetExpertise",
   "GetDodgeChance", "GetParryChance", "GetBlockChance", "GetShieldBlock",
   "UnitStat", "UnitArmor", "UnitHealthMax", "issecretvalue",
+  "GetNumTalentTabs", "GetNumTalents", "GetTalentInfo", "GetTalentTabInfo",
+  "C_SpecializationInfo.GetTalentInfo", "C_SpecializationInfo.GetSpecializationInfo", "GetSpecializationInfo",
+  "C_SpecializationInfo.GetNumSpecializationsForClassID", "GetNumSpecializations",
+  "C_ClassTalents.GetActiveConfigID", "C_Traits.GetNodeInfo", "C_Traits.GetConfigInfo", "C_Traits.GetTreeNodes",
+  "C_Traits.GetEntryInfo", "C_Traits.GetDefinitionInfo", "C_SpecializationInfo.GetCombatConfigIDForSpecGroup",
+  "C_UnitAuras.GetAuraDataByIndex", "UnitBuff", "UnitAura",
 }
 
 local function resolve(path)
@@ -402,6 +577,8 @@ local function buildExport()
     exportedAt = time(),
     character = character(),
     sheet = sheet(),
+    talents = talents(),
+    auras = auras(),
     equipped = equipped,
     bags = bags,
     pending = pendingEquipped + pendingBags + (saved.bank and saved.bankPending or 0),

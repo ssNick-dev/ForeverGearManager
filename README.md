@@ -4,10 +4,13 @@ See everything a WoW Forever character owns (equipped, bags and bank) in one
 place, sort and filter it, and later build gear sets against baselines such as
 minimum hit and Defense.
 
-Status: import, the Inventory screen and a manual Set builder work. The
-Set builder lets you swap owned items per slot, shows set totals against what
-you have equipped, checks baselines (minimum values per stat) and saves named
-sets. The optimizer that searches for the best set comes next.
+Status: import, Inventory, a manual Set builder, an Upgrades finder and a
+Validation screen work. Totals count items, enchants, the talents in the
+export and the buffs that were up at export, and reproduce the in-game sheet
+exactly for the level 60 test character. Upgrades ranks every item in the
+game you do not own against what you wear, for a goal you pick
+(the stat weights WoWSims Forever publishes for your spec, or your own), and
+says where each item comes from. The optimizer that searches for the best whole set comes next.
 
 Live site: https://ssnick-dev.github.io/ForeverGearManager/
 
@@ -45,26 +48,38 @@ npm test        # runs the real addon in a Lua VM against a mock client, then im
 npm run build   # static site in app/dist
 ```
 
-## Things not yet confirmed on the live game
+## Game data
 
-The addon was written against the documented modern API and tested against a
-mock client, not the live game. The first real export will confirm:
+`scripts/gen_game_data.py <path to a wowsims/forever checkout>` rebuilds three
+files from WoWSims Forever, which generates its own data from the game files:
 
-- which bank layout Forever uses (the addon tries both known layouts),
-- whether the game's item-stats call returns Defense, hit and block value,
-- which character sheet calls exist.
+- `app/public/itemdb.json`: every equippable item with stats and sources,
+- `app/src/data/talents.json`: talent trees per class and what each talent
+  adds to the character sheet,
+- `app/src/data/auras.json`: buffs by spell id and what they add,
+- `app/src/data/weights.json`: the stat weight presets WoWSims measured per spec,
+- `app/src/data/classRules.json`: what each class can equip.
+
+No game number in the app is estimated. Each comes from those files, from
+`baseStats.ts` (also WoWSims), or is a value measured on a live character and
+labelled as such in the app.
+
+Talents are read from the game's trait system by definition id (the route the
+WowSims Exporter addon uses on Forever), with two fallbacks for other clients.
 
 Item icons are looked up by item ID from Wowhead's tooltip service. If that
 lookup is unavailable, tiles show a slot label and everything else still works.
 
 ## Credits
 
-Level 60 base stats and stat conversion values come from
-[WoWSims Forever](https://github.com/wowsims/forever) (MIT licence). See
-`app/src/engine/baseStats.ts` for the exact files and commit.
+Level 60 base stats, stat conversions, the item database, talent trees and
+spell effects come from [WoWSims Forever](https://github.com/wowsims/forever)
+(MIT licence, Copyright (c) 2022 wowsims team). See
+`app/src/engine/baseStats.ts` and `scripts/gen_game_data.py` for the exact
+files and commit.
 
 ## Export format
 
 The addon emits `WIM1:` followed by JSON: `character`, `sheet` (the game's own
-stat totals), `equipped`, `bags`, `bank`, `bankScannedAt`, `pending` and a
+stat totals), `talents`, `auras`, `equipped`, `bags`, `bank`, `bankScannedAt`, `pending` and a
 `meta` block describing the client. See `app/src/lib/importer.ts`.
