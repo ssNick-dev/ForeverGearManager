@@ -16,8 +16,8 @@ Live site: https://ssnick-dev.github.io/ForeverGearManager/
 - `addon/ForeverGearExport/` is the in-game addon that produces the export.
 - `app/` is the website (TypeScript, React, Vite). It has no server. Imports are
   stored in the browser's IndexedDB.
-- `app/src/engine/` holds the set maths and `rules.ts`, the one place game
-  numbers live, each with its source and confidence.
+- `app/src/engine/` holds the set maths. Game numbers live only in
+  `baseStats.ts` (level 60 tables and conversions) and `rules.ts`.
 
 ## Using it
 
@@ -56,6 +56,12 @@ mock client, not the live game. The first real export will confirm:
 
 Item icons are looked up by item ID from Wowhead's tooltip service. If that
 lookup is unavailable, tiles show a slot label and everything else still works.
+
+## Credits
+
+Level 60 base stats and stat conversion values come from
+[WoWSims Forever](https://github.com/wowsims/forever) (MIT licence). See
+`app/src/engine/baseStats.ts` for the exact files and commit.
 
 ## Export format
 

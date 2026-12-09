@@ -1,3 +1,4 @@
+import { CLASS_BASE, CONVERSIONS, dodgePerAgility, PRIMARIES, raceOffsets, RATING_PER, TABLE_LEVEL } from './baseStats'
 import { RULES } from './rules'
 import type { ItemInstance, Snapshot } from '../lib/types'
 
@@ -106,101 +107,209 @@ const SHEET_KEYS: Record<string, string> = {
   spirit: 'spirit',
   armor: 'armor',
   defense: 'defense',
+  health: 'healthMax',
 }
 
 /**
- * Where a line's total comes from:
+ * Where a total's base comes from:
+ * table = level 60 class and race base stats plus the conversion rules;
  * sheet = the game's own character total at export, adjusted for swapped gear;
- * rule  = a base worked out from level by a rule in rules.ts, plus gear;
+ * rule  = a base that follows from level alone;
  * gear  = no base is known, so the number is the sum over items only.
  */
-export type Basis = 'sheet' | 'rule' | 'gear'
+export type Basis = 'table' | 'sheet' | 'rule' | 'gear'
 
-export interface StatLine {
-  stat: string
-  /** Sum over the set's items. */
-  gear: number
-  /** Change in the gear sum compared with the equipped set. */
-  delta: number
-  /** Character total with this set on, when basis is sheet or rule. */
-  total?: number
+export interface Total {
+  value: number
+  unit: '' | '%'
   basis: Basis
 }
 
-/** Bases that follow from level alone, for stats the sheet did not report. */
-function ruleBase(stat: string, level: number | undefined): number | undefined {
-  if (stat === 'defense' && level) return level * RULES.baseDefensePerLevel.value
-  if (stat === 'hit') return RULES.baseHit.value
-  return undefined
+export interface StatLine extends Total {
+  stat: string
+  /** Sum over the set's items (a rating for percent stats). */
+  gear: number
+  /** Change in value compared with the equipped set. */
+  delta: number
+  /**
+   * What the game's sheet showed beyond base and items at export: talents,
+   * buffs and anything the tables do not model. Carried over unchanged.
+   */
+  other?: number
+}
+
+function sheetNumber(snapshot: Snapshot, stat: string): number | undefined {
+  const value = snapshot.sheet[SHEET_KEYS[stat] ?? '']
+  return typeof value === 'number' ? value : undefined
+}
+
+function hasShield(set: GearSet, byUid: Map<string, ItemInstance>): boolean {
+  const off = set.offHand ? byUid.get(set.offHand) : undefined
+  return off?.slot === 'Shield' && !offHandBlocked(set, byUid)
+}
+
+type Bonus = Record<string, number>
+
+/**
+ * Level 60 totals from class and race base stats plus items. bonus holds
+ * flat amounts to add per stat (see StatLine.other).
+ */
+function tableTotals(
+  gear: Record<string, number>,
+  classToken: string,
+  race: Partial<Record<string, number>>,
+  shield: boolean,
+  bonus: Bonus,
+): Record<string, Total> {
+  const row = CLASS_BASE[classToken]
+  const g = (stat: string) => gear[stat] ?? 0
+  const b = (stat: string) => bonus[stat] ?? 0
+  const out: Record<string, Total> = {}
+  const put = (stat: string, value: number, unit: '' | '%' = '') => {
+    out[stat] = { value: round(value), unit, basis: 'table' }
+  }
+
+  for (const stat of PRIMARIES) put(stat, row[stat] + (race[stat] ?? 0) + g(stat) + b(stat))
+  const strength = out.strength.value
+  const agility = out.agility.value
+  const stamina = out.stamina.value
+
+  // The first 20 Stamina give 1 health each, the rest the full rate.
+  const staminaHealth = Math.min(stamina, 20) + Math.max(0, stamina - 20) * CONVERSIONS.healthPerStamina
+  put('health', row.health + staminaHealth + b('health'))
+  put('armor', g('armor') + agility * CONVERSIONS.armorPerAgility + b('armor'))
+  if (row.apPerStrength !== undefined) put('attackPower', row.attackPower + strength * row.apPerStrength + g('attackPower'))
+
+  const defense = CONVERSIONS.baseDefense + Math.floor(g('defense') / RATING_PER.defense) + b('defense')
+  put('defense', defense)
+  const fromDefense = (defense - CONVERSIONS.baseDefense) * CONVERSIONS.avoidancePerDefense
+
+  put('hit', g('hit') / RATING_PER.hit, '%')
+  put('expertise', g('expertise') / RATING_PER.expertise, '%')
+  put('crit', row.baseCrit + agility * row.critPerAgility + g('crit') / RATING_PER.crit, '%')
+  put('dodge', row.baseDodge + agility * dodgePerAgility(classToken) + g('dodge') / RATING_PER.dodge + fromDefense, '%')
+  if (row.canParry) put('parry', CONVERSIONS.baseParry + g('parry') / RATING_PER.parry + fromDefense, '%')
+  if (row.canBlock && shield) {
+    put('block', CONVERSIONS.baseBlock + g('block') / RATING_PER.block + fromDefense, '%')
+    put('blockValue', g('blockValue') + strength * CONVERSIONS.blockValuePerStrength)
+  }
+  return out
+}
+
+/** Stats the sheet can correct directly. Primaries first: the rest derive from them. */
+const CORRECTED_FIRST = PRIMARIES as readonly string[]
+const CORRECTED_THEN = ['health', 'armor', 'defense']
+
+function tableBased(set: GearSet, snapshot: Snapshot, byUid: Map<string, ItemInstance>) {
+  const classToken = snapshot.character.class ?? ''
+  const race = raceOffsets(snapshot.character.race, snapshot.character.raceName)
+  if (snapshot.character.level !== TABLE_LEVEL || !(classToken in CLASS_BASE) || !race) return undefined
+
+  const worn = equippedSet(snapshot)
+  const wornGear = gearTotals(worn, byUid)
+  const wornShield = hasShield(worn, byUid)
+
+  // Whatever the game showed beyond base plus items is kept as a flat bonus.
+  const bonus: Bonus = {}
+  let reference = tableTotals(wornGear, classToken, race, wornShield, bonus)
+  for (const stat of CORRECTED_FIRST) {
+    const seen = sheetNumber(snapshot, stat)
+    if (seen !== undefined) bonus[stat] = round(seen - reference[stat].value)
+  }
+  reference = tableTotals(wornGear, classToken, race, wornShield, bonus)
+  for (const stat of CORRECTED_THEN) {
+    const seen = sheetNumber(snapshot, stat)
+    if (seen !== undefined) bonus[stat] = round(seen - reference[stat].value)
+  }
+  reference = tableTotals(wornGear, classToken, race, wornShield, bonus)
+  const gear = gearTotals(set, byUid)
+  return { totals: tableTotals(gear, classToken, race, hasShield(set, byUid), bonus), reference, gear, bonus }
+}
+
+/** Totals without tables: the sheet where it has a value, a level rule, or items only. */
+function fallbackTotals(gear: Record<string, number>, wornGear: Record<string, number>, snapshot: Snapshot) {
+  const out: Record<string, Total> = {}
+  const stats = new Set([...Object.keys(gear), ...Object.keys(wornGear)])
+  const level = snapshot.character.level
+  if (level) stats.add('defense')
+  for (const stat of stats) {
+    const value = gear[stat] ?? 0
+    const seen = sheetNumber(snapshot, stat)
+    if (seen !== undefined) {
+      out[stat] = { value: round(seen + value - (wornGear[stat] ?? 0)), unit: '', basis: 'sheet' }
+    } else if (stat === 'defense' && level) {
+      out[stat] = { value: level * RULES.baseDefensePerLevel.value + value, unit: '', basis: 'rule' }
+    } else {
+      out[stat] = { value, unit: '', basis: 'gear' }
+    }
+  }
+  const health = sheetNumber(snapshot, 'health')
+  if (health !== undefined) {
+    const staminaChange = (gear.stamina ?? 0) - (wornGear.stamina ?? 0)
+    out.health = { value: Math.round(health + staminaChange * RULES.healthPerStamina.value), unit: '', basis: 'sheet' }
+  }
+  return out
 }
 
 /**
- * Totals are item stats plus a base. Race, class and level bases for
- * Strength, Stamina and the like are not published for WoW Forever, so the
- * base is read from the character itself: whatever the game's sheet showed
- * beyond the equipped gear. That is exact for this character, and it
- * includes talents and any buffs active at export. Where the sheet has no
- * value but a rule gives the base from level, the rule is used.
+ * Every total is item stats plus a base. At level 60 the base comes from
+ * class and race tables and the conversion rules. Below 60 no tables exist,
+ * so the base is read from the character's own sheet where it has a value.
  */
 export function statLines(set: GearSet, snapshot: Snapshot): StatLine[] {
   const byUid = itemsByUid(snapshot.items)
-  const worn = gearTotals(equippedSet(snapshot), byUid)
-  const gear = gearTotals(set, byUid)
-  const stats = new Set([...Object.keys(worn), ...Object.keys(gear)])
-  // Defense has a base even when no item carries it.
-  if (snapshot.character.level) stats.add('defense')
+  const table = tableBased(set, snapshot, byUid)
+  const gear = table?.gear ?? gearTotals(set, byUid)
+  let totals: Record<string, Total>
+  let reference: Record<string, Total>
+  if (table) {
+    totals = table.totals
+    reference = table.reference
+  } else {
+    const wornGear = gearTotals(equippedSet(snapshot), byUid)
+    totals = fallbackTotals(gear, wornGear, snapshot)
+    reference = fallbackTotals(wornGear, wornGear, snapshot)
+  }
+  const stats = new Set([...Object.keys(totals), ...Object.keys(reference)])
   const lines: StatLine[] = []
   for (const stat of stats) {
+    const now = totals[stat] ?? { ...reference[stat], value: 0 }
     const line: StatLine = {
       stat,
+      ...now,
       gear: gear[stat] ?? 0,
-      delta: round((gear[stat] ?? 0) - (worn[stat] ?? 0)),
-      basis: 'gear',
+      delta: round(now.value - (reference[stat]?.value ?? 0)),
     }
-    const sheetValue = snapshot.sheet[SHEET_KEYS[stat] ?? '']
-    const base = ruleBase(stat, snapshot.character.level)
-    if (typeof sheetValue === 'number') {
-      line.total = round(sheetValue + line.delta)
-      line.basis = 'sheet'
-    } else if (base !== undefined) {
-      line.total = round(base + line.gear)
-      line.basis = 'rule'
-    }
+    const other = table?.bonus[stat]
+    if (other) line.other = other
     lines.push(line)
   }
   return lines
-}
-
-/** Estimated maximum health with the set on, or undefined if the sheet lacks health. */
-export function estimatedHealth(set: GearSet, snapshot: Snapshot): number | undefined {
-  const health = snapshot.sheet.healthMax
-  if (typeof health !== 'number') return undefined
-  const stamina = statLines(set, snapshot).find((l) => l.stat === 'stamina')
-  return Math.round(health + (stamina?.delta ?? 0) * RULES.healthPerStamina.value)
 }
 
 export interface BaselineResult {
   stat: string
   min: number
   value: number
+  unit: '' | '%'
   basis: Basis
   met: boolean
   margin: number
 }
 
-export function checkBaselines(baselines: Record<string, number>, lines: StatLine[], health?: number): BaselineResult[] {
+export function checkBaselines(baselines: Record<string, number>, lines: StatLine[]): BaselineResult[] {
   return Object.entries(baselines).map(([stat, min]) => {
-    let value: number
-    let basis: Basis
-    if (stat === 'health') {
-      value = health ?? 0
-      basis = 'sheet'
-    } else {
-      const line = lines.find((l) => l.stat === stat)
-      value = line?.total ?? line?.gear ?? 0
-      basis = line?.basis ?? 'gear'
+    const line = lines.find((l) => l.stat === stat)
+    const value = line?.value ?? 0
+    return {
+      stat,
+      min,
+      value,
+      unit: line?.unit ?? '',
+      basis: line?.basis ?? 'gear',
+      met: value >= min,
+      margin: round(value - min),
     }
-    return { stat, min, value, basis, met: value >= min, margin: round(value - min) }
   })
 }
 

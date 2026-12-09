@@ -8,6 +8,7 @@ export interface StatDef {
 }
 
 export const STATS: StatDef[] = [
+  { key: 'health', label: 'Health', short: 'HP' },
   { key: 'armor', label: 'Armor', short: 'Arm' },
   { key: 'stamina', label: 'Stamina', short: 'Sta' },
   { key: 'strength', label: 'Strength', short: 'Str' },
