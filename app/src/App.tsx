@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AddonCheck } from './components/AddonCheck'
 import { ImportDialog } from './components/ImportDialog'
+import { Privacy } from './components/Privacy'
 import { Inventory } from './components/Inventory'
 import { SetBuilder } from './components/SetBuilder'
 import { Upgrades } from './components/Upgrades'
@@ -11,7 +12,7 @@ import { parseImport } from './lib/importer'
 import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
-type Screen = 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check'
+type Screen = 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check' | 'privacy'
 
 const ACTIVE_KEY = 'wim.activeCharacter'
 
@@ -80,7 +81,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">WIM</span>
-          <span className="brand-sub">WoW Forever gear manager</span>
+          <span className="brand-sub">Gear manager</span>
         </div>
 
         <button className="primary wide" onClick={() => setImporting(true)}>
@@ -165,12 +166,20 @@ export default function App() {
               </button>
             ))}
           <p className="muted small">Your data stays in this browser.</p>
+          <p className="muted small">
+            Fan-made. Not endorsed by or affiliated with Blizzard Entertainment.{' '}
+            <button className="link" onClick={() => setScreen('privacy')}>
+              Privacy
+            </button>
+          </p>
         </div>
       </aside>
 
       <main className="main">
         {storageError && <p className="banner">{storageError}</p>}
-        {!active ? (
+        {screen === 'privacy' ? (
+          <Privacy />
+        ) : !active ? (
           <Welcome onImport={() => setImporting(true)} onSample={() => accept(parseImport(sampleExport()))} />
         ) : screen === 'validate' ? (
           <Validation snapshot={active} />
