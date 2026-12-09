@@ -220,11 +220,11 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
         {statLabel(line.stat)}
         {BASIS_TAG[line.basis] && <span className="muted small"> {BASIS_TAG[line.basis]}</span>}
       </span>
-      <span className={`stat-value${line.delta > 0 ? ' gain' : line.delta < 0 ? ' loss' : ''}`}>
-        {show(line.value, line.unit)}
-      </span>
       <span className={`stat-delta ${line.delta > 0 ? 'gain' : line.delta < 0 ? 'loss' : ''}`}>
         {line.delta === 0 ? '' : (line.delta > 0 ? '+' : '−') + show(Math.abs(line.delta), line.unit)}
+      </span>
+      <span className={`stat-value${line.delta > 0 ? ' gain' : line.delta < 0 ? ' loss' : ''}`}>
+        {show(line.value, line.unit)}
       </span>
     </div>
   )
@@ -311,7 +311,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
               <div className="doll-column">{RIGHT.map((id) => slotButton(id, 'right'))}</div>
             </div>
 
-            <div className="sheet-stats">
+            <aside className="stat-panel" aria-label="Character stats">
               {[...GROUPS, { title: 'Other', stats: otherLines.map((l) => l.stat) }].map((group) => {
                 const rows = group.stats.map(lineFor).filter((l) => l !== undefined)
                 if (rows.length === 0) return null
@@ -322,7 +322,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                   </div>
                 )
               })}
-            </div>
+            </aside>
           </div>
 
           <div className="sheet-foot">

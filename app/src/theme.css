@@ -477,7 +477,7 @@ select:focus,
 /* Character header, on a backdrop tinted with the class colour. */
 .hero {
   --class: var(--gold-soft);
-  padding: 30px max(24px, calc((100vw - 1560px) / 2)) 26px;
+  padding: 14px max(24px, calc((100vw - 1560px) / 2)) 14px;
   border-bottom: 1px solid var(--line);
   background:
     radial-gradient(700px 260px at 12% 0%, color-mix(in srgb, var(--class) 20%, transparent), transparent 70%),
@@ -488,7 +488,7 @@ select:focus,
 .hero-inner {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
@@ -496,10 +496,10 @@ select:focus,
   flex: none;
   display: grid;
   place-items: center;
-  width: 60px;
-  height: 60px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  font: 400 28px var(--display);
+  font: 400 21px var(--display);
   color: var(--class);
   background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--class) 28%, #14161b), #0b0c0f 78%);
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px color-mix(in srgb, var(--class) 75%, #000), 0 8px 24px rgb(0 0 0 / 0.6);
@@ -510,13 +510,13 @@ select:focus,
 }
 
 .hero-name {
-  font: 400 42px/1 var(--display);
+  font: 400 28px/1 var(--display);
   color: color-mix(in srgb, var(--class) 82%, #fff);
   letter-spacing: 0.01em;
 }
 
 .hero-meta {
-  margin: 8px 0 0;
+  margin: 5px 0 0;
   color: var(--muted);
 }
 
@@ -559,7 +559,7 @@ select:focus,
   flex: 1;
   min-width: 0;
   width: 100%;
-  padding: 26px max(24px, calc((100vw - 1560px) / 2)) 56px;
+  padding: 16px max(24px, calc((100vw - 1560px) / 2)) 48px;
 }
 
 .site-foot {
@@ -1215,6 +1215,19 @@ table {
 .tooltip.compare {
   padding: 8px 12px;
   font-size: 12.5px;
+  z-index: 100000001;
+  animation: none;
+}
+
+/* Joined to Wowhead's tooltip so the two read as one box. */
+.tooltip.compare[data-joined='below'] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.tooltip.compare[data-joined='above'] {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 /* ---------- Dialog ---------- */
@@ -1344,9 +1357,9 @@ table {
 
 /* ---------- Character (set builder) ---------- */
 
-/* Laid out like the Armory: gear down both sides, headline numbers and
-   weapons in the middle, full stats in columns underneath. The list of
-   owned items for a slot slides in from the right. */
+/* Laid out like the in-game character sheet: gear down both sides with
+   the weapons between them, and the stats in one panel on the right. The
+   list of owned items for a slot slides in from the right. */
 .builder {
   transition: padding-right 240ms var(--ease);
 }
@@ -1394,35 +1407,58 @@ table {
   display: block;
 }
 
+/* On a wide screen the stat priorities sit beside the sheet, not under it. */
+@media (min-width: 1500px) {
+  .builder:not(.picking) .builder-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+    gap: 28px;
+    align-items: start;
+  }
+  .builder:not(.picking) .builder-side {
+    padding-top: 8px;
+  }
+}
+
+.sheet-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 24px;
+  align-items: start;
+  max-width: 1180px;
+  padding: 8px 0 16px;
+}
+
 .sheet-doll {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px) minmax(0, 1fr);
-  gap: 28px;
-  align-items: start;
-  padding: 22px 0 30px;
+  grid-template-columns: minmax(0, 1fr) 224px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
 }
 
 .doll-column {
   display: grid;
-  gap: 6px;
+  gap: 2px;
   align-content: start;
 }
 
 .sheet-center {
   display: grid;
-  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
   align-content: start;
 }
 
 .headline {
   --tone: var(--gold-text);
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: var(--r);
   border: 1px solid var(--line);
+  border-left: 2px solid var(--tone);
   background: var(--surface-1);
 }
 
@@ -1432,13 +1468,7 @@ table {
 .headline.hit { --tone: #ff6b5e; }
 
 .headline-mark {
-  width: 40px;
-  height: 40px;
-  border-radius: 9px;
-  background:
-    radial-gradient(circle at 50% 50%, var(--tone) 0 5px, transparent 6px),
-    color-mix(in srgb, var(--tone) 18%, var(--surface-2));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 35%, transparent);
+  display: none;
 }
 
 .headline-text {
@@ -1447,32 +1477,38 @@ table {
 }
 
 .headline-label {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
 .headline-value {
-  font: 600 23px/1.15 var(--body);
+  font: 600 18px/1.2 var(--body);
   color: var(--text-strong);
 }
 
 .doll-weapons {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 4px;
+  grid-column: 1 / -1;
+  align-self: end;
   margin-top: 8px;
+}
+
+.sheet-center {
+  grid-template-rows: auto auto 1fr;
 }
 
 .doll-slot {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   min-width: 0;
-  padding: 5px;
+  padding: 4px;
   text-align: left;
   background: none;
   border: none;
@@ -1518,8 +1554,9 @@ a.option {
 }
 
 .doll-slot .tile {
-  width: 48px;
-  height: 48px;
+  flex: none;
+  width: 42px;
+  height: 42px;
   overflow: visible;
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.5);
 }
@@ -1540,24 +1577,27 @@ a.option {
 }
 
 .doll-name {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.25;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
   max-width: 100%;
 }
 
 .doll-slot.bottom .doll-name {
-  font-size: 13.5px;
+  font-size: 12.5px;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .doll-label,
 .doll-enchant {
-  font-size: 12.5px;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1592,34 +1632,34 @@ a.option {
   opacity: 0.55;
 }
 
-/* Full stats: plain columns with hairline dividers, across the page. */
-.sheet-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+/* Stats: one panel with stacked sections, as on the in-game sheet. */
+.stat-panel {
+  padding: 4px 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
 }
 
 .stat-group {
-  padding: 20px 26px 22px;
-  border-left: 1px solid var(--line);
+  padding: 8px 0 6px;
+  border-top: 1px solid var(--line);
 }
 
 .stat-group:first-child {
-  border-left: none;
-  padding-left: 0;
+  border-top: none;
 }
 
 .stat-group h3 {
-  margin: 0 0 10px;
+  margin: 0 0 3px;
 }
 
 .stat-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 0 8px;
   align-items: baseline;
-  padding: 3px 0;
+  padding: 1.5px 0;
+  font-size: 13.5px;
 }
 
 .stat-name {
@@ -1644,10 +1684,8 @@ a.option {
 }
 
 .stat-delta {
-  grid-column: 1 / -1;
   text-align: right;
   font-size: 11.5px;
-  margin-top: -3px;
 }
 
 .stat-delta:empty {
@@ -1655,7 +1693,9 @@ a.option {
 }
 
 .sheet-foot {
-  padding: 20px 0 6px;
+  max-width: 1180px;
+  padding: 14px 0 6px;
+  border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 12.5px;
 }
@@ -1880,17 +1920,19 @@ a.option {
 
 /* ---------- Responsive ---------- */
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
+  .sheet-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
   .sheet-doll {
     grid-template-columns: 1fr 1fr;
   }
   .sheet-center {
     grid-column: 1 / -1;
     order: -1;
-    grid-template-columns: 1fr 1fr;
-  }
-  .doll-weapons {
-    grid-column: 1 / -1;
   }
 }
 
@@ -1913,7 +1955,7 @@ a.option {
     padding: 20px 16px;
   }
   .hero-name {
-    font-size: 32px;
+    font-size: 26px;
   }
   .hero-facts {
     margin-left: 0;
@@ -1932,8 +1974,7 @@ a.option {
     max-width: none;
     flex-basis: 100%;
   }
-  .sheet-doll,
-  .sheet-center {
+  .sheet-doll {
     grid-template-columns: 1fr;
   }
   .doll-slot.right {
@@ -1943,12 +1984,6 @@ a.option {
   .doll-slot.right.on {
     background: linear-gradient(90deg, rgb(232 184 74 / 0.16), transparent 85%);
     box-shadow: inset 2px 0 0 var(--gold-text);
-  }
-  .stat-group,
-  .stat-group:first-child {
-    padding: 16px 0;
-    border-left: none;
-    border-top: 1px solid var(--line);
   }
   .gear-row {
     grid-template-columns: 1fr;

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { formatStat } from '../lib/format'
 import { orderStatKeys, QUALITY_NAMES, statLabel } from '../lib/stats'
 import { LOCATION_LABEL, type ItemInstance } from '../lib/types'
@@ -24,11 +25,8 @@ export function ItemTooltip({ item, anchor, equipped }: Props) {
   // compares with what is worn, so that stays, tucked under the item.
   if (wowhead) {
     if (diffs.length === 0) return null
-    const below = anchor.bottom + 8
-    const compactTop = below + 40 + diffs.length * 20 > window.innerHeight ? Math.max(8, anchor.top - 48 - diffs.length * 20) : below
-    const compactLeft = Math.max(8, Math.min(anchor.left, window.innerWidth - COMPACT_WIDTH - 8))
     return (
-      <div className="tooltip compare" style={{ left: compactLeft, top: compactTop, width: COMPACT_WIDTH }} role="tooltip">
+      <CompareBox anchor={anchor}>
         <div className="tooltip-diff-title">Compared with {equipped!.name}</div>
         {diffs.map(([key, delta]) => (
           <div key={key} className={delta > 0 ? 'gain' : 'loss'}>
@@ -36,7 +34,7 @@ export function ItemTooltip({ item, anchor, equipped }: Props) {
             {formatStat(Math.abs(delta))} {statLabel(key)}
           </div>
         ))}
-      </div>
+      </CompareBox>
     )
   }
 
@@ -105,4 +103,79 @@ function difference(item: ItemInstance, equipped: ItemInstance): [string, number
     if (delta !== 0) out.push([key, delta])
   }
   return out
+}
+
+/** Where the compare lines go: joined to Wowhead's tooltip when it is on screen, else under the item. */
+export function compareBoxPlace(
+  host: { left: number; top: number; bottom: number; width: number } | undefined,
+  anchor: { left: number; top: number; bottom: number },
+  box: { width: number; height: number },
+  view: { width: number; height: number },
+): { left: number; top: number; width: number; joined: 'below' | 'above' | false } {
+  if (host) {
+    const below = host.bottom + box.height <= view.height - 4
+    const above = host.top - box.height >= 4
+    if (below || above) {
+      return {
+        left: host.left,
+        top: below ? host.bottom - 1 : host.top - box.height + 1,
+        width: host.width,
+        joined: below ? 'below' : 'above',
+      }
+    }
+  }
+  const under = anchor.bottom + 8
+  return {
+    left: Math.max(8, Math.min(anchor.left, view.width - box.width - 8)),
+    top: under + box.height > view.height ? Math.max(8, anchor.top - 8 - box.height) : under,
+    width: box.width,
+    joined: false,
+  }
+}
+
+/** Wowhead's tooltip element, when it is showing. */
+function wowheadBox(): DOMRect | undefined {
+  for (const el of document.querySelectorAll<HTMLElement>('.wowhead-tooltip')) {
+    const style = getComputedStyle(el)
+    const rect = el.getBoundingClientRect()
+    if (style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0) return rect
+  }
+  return undefined
+}
+
+function CompareBox({ anchor, children }: { anchor: DOMRect; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+
+  // Wowhead moves its tooltip with the pointer, so follow it frame by frame.
+  useLayoutEffect(() => {
+    let frame = 0
+    const place = () => {
+      const el = ref.current
+      if (el) {
+        const host = wowheadBox()
+        const at = compareBoxPlace(
+          host,
+          anchor,
+          { width: host ? host.width : COMPACT_WIDTH, height: el.offsetHeight },
+          { width: window.innerWidth, height: window.innerHeight },
+        )
+        el.style.left = `${at.left}px`
+        el.style.top = `${at.top}px`
+        el.style.width = `${at.width}px`
+        el.dataset.joined = at.joined || 'no'
+        // Until Wowhead has drawn its tooltip there is nothing to join; stay
+        // hidden for a moment instead of sitting where it will appear.
+        el.style.visibility = 'visible'
+      }
+      frame = requestAnimationFrame(place)
+    }
+    place()
+    return () => cancelAnimationFrame(frame)
+  }, [anchor])
+
+  return (
+    <div ref={ref} className="tooltip compare" style={{ visibility: 'hidden', width: COMPACT_WIDTH }} role="tooltip">
+      {children}
+    </div>
+  )
 }
