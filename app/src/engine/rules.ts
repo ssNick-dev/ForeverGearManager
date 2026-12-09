@@ -17,13 +17,13 @@ export const RULES = {
   defenseCritImmunity: {
     value: 440,
     confidence: 'high',
-    note: '140 above the base 300. Three community sources agree.',
+    note: 'WoWSims Forever sets the Protection Warrior crit immunity cap at 5.6% reduced crit taken (ui/specs/warrior/protection/spec.ts); at 0.04% per Defense that is 140 above the base 300.',
   },
   /** Defense a character has before gear: skill rises 5 per level when kept maxed. */
   baseDefensePerLevel: {
     value: 5,
     confidence: 'medium',
-    note: 'Original WoW rule, consistent with the base of 300 at level 60. Assumes the skill is maxed. Talents are not included.',
+    note: 'Matches the base of 300 at level 60 in WoWSims Forever and on a live level 60 sheet. Below 60 it is the original game rule and has not been checked on a live character.',
   },
   /** Chance to hit a character has before gear. */
   baseHit: {
@@ -34,7 +34,7 @@ export const RULES = {
   /** Health gained per point of Stamina. */
   healthPerStamina: {
     value: 15,
-    confidence: 'medium',
-    note: 'Raised from 10 in the December 1, 2026 hotfix, per community reports.',
+    confidence: 'high',
+    note: 'WoWSims Forever character.go; reproduces health exactly on a live level 60 sheet (build 71346).',
   },
 } as const satisfies Record<string, Rule | string | number>
