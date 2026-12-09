@@ -86,7 +86,7 @@ Full licence texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md),
 which is also published with the site. Add any new runtime dependency or
 copied data there; `npm test` checks that every runtime dependency is listed.
 
-WIM is free and fan-made, with no ads, paid features or donation requests,
+Forever Gear Manager is free and fan-made, with no ads, paid features or donation requests,
 and the addon's code is plain, unobfuscated Lua, as Blizzard's UI Add-On
 Development Policy requires. It is not made, endorsed or supported by
 Blizzard Entertainment. World of Warcraft® and Blizzard Entertainment® are

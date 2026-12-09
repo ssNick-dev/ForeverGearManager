@@ -1,6 +1,6 @@
 -- Forever Gear Export
 -- Collects equipped gear, bags, bank and character sheet totals and shows
--- them as one string to paste into the WIM gear manager.
+-- them as one string to paste into Forever Gear Manager.
 --
 -- WoW Forever runs the modern API family on an old game, and which calls
 -- exist is not fully documented. Every game call below is therefore wrapped:

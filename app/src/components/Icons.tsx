@@ -21,7 +21,7 @@ export function Icon({ name }: { name: IconName }) {
   )
 }
 
-/** The WIM crest: a round gold medallion with a shield. */
+/** The site crest: a round gold medallion with a shield. */
 export function Crest({ size = 40 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className="crest">
