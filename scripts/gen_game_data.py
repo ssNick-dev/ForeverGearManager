@@ -5,8 +5,11 @@
 
 Writes:
   app/public/itemdb.json      every equippable item, with stats and sources
+  app/src/data/enchants.json  enchant stats by effect id
   app/src/data/talents.json   talent trees per class, with sheet effects
   app/src/data/auras.json     buffs by spell id, with sheet effects
+  app/src/data/weights.json   stat weight presets per class and spec
+  app/src/data/classRules.json  armor, weapon and ranged types each class can equip
 
 Nothing here is typed in by hand: item rows come from assets/database/db.json
 and spell effects from sim/core/spelldata/spells_auto_gen.go, both of which
@@ -62,6 +65,18 @@ def slot_of(item):
     return None
 
 
+def rating_constant(name):
+    text = open(os.path.join(SRC, 'sim/core/base_stats_auto_gen.go')).read()
+    return float(re.search(r'const %s = ([\d.]+)' % name, text).group(1))
+
+
+# PseudoStat index (proto/common.proto) -> app stat and rating per 1%.
+PSEUDO_RATING = {
+    12: ('hit', rating_constant('HitRatingPerHitPercent')),
+    14: ('crit', rating_constant('CritRatingPerCritPercent')),
+}
+
+
 def build_items(db):
     zones = {z['id']: z['name'] for z in db['zones']}
     npcs = {n['id']: n for n in db['npcs']}
@@ -112,8 +127,16 @@ def build_items(db):
             key = STAT_KEYS.get(int(index))
             if key and value:
                 stats[key] = round(stats.get(key, 0) + value, 2)
-        if 'unroundedDps' in scale:
-            stats['dps'] = round(scale['unroundedDps'], 1)
+        # Percent bonuses the database keeps apart from the rating stats. The game
+        # counts them as rating, at the rate WoWSims generates from the game files.
+        for index, percent in enumerate(item.get('pseudoStats') or []):
+            if percent and index in PSEUDO_RATING:
+                key, per_percent = PSEUDO_RATING[index]
+                stats[key] = round(stats.get(key, 0) + percent * per_percent, 2)
+        # Damage per second as the game client states it: average hit over speed.
+        # (The database's own unroundedDps differs slightly and is not what the client shows.)
+        if 'weaponDamageMin' in scale and item.get('weaponSpeed'):
+            stats['dps'] = round((scale['weaponDamageMin'] + scale['weaponDamageMax']) / 2 / item['weaponSpeed'], 4)
         row = {'id': item['id'], 'n': item['name'], 's': slot, 'q': item['quality'], 'l': scale['ilvl'], 'st': stats}
         if item.get('icon'):
             row['i'] = item['icon']
@@ -168,6 +191,25 @@ def build_items(db):
             row['src'] = sources[:6]
         out.append(row)
     out.sort(key=lambda r: r['id'])
+    return out
+
+
+def build_enchants(db):
+    """Enchant stats by the effect id that item links carry (field 3). One
+    effect id can be listed for several slots; it is kept only when every
+    listing gives the same stats."""
+    seen = {}
+    for e in db['enchants']:
+        stats = {}
+        for index, value in enumerate(e.get('stats', [])):
+            key = STAT_KEYS.get(index)
+            if key and value:
+                stats[key] = round(stats.get(key, 0) + value, 2)
+        seen.setdefault(e['effectId'], []).append((e['name'], stats))
+    out = {}
+    for effect_id, rows in sorted(seen.items()):
+        if all(r[1] == rows[0][1] for r in rows):
+            out[str(effect_id)] = [rows[0][0], rows[0][1]]
     return out
 
 
@@ -317,6 +359,9 @@ def build_talents(spells, curves):
             for t in tree['talents']:
                 row = {'n': t['fancyName'], 'r': t['location']['rowIdx'], 'c': t['location']['colIdx'],
                        'm': t['maxPoints'], 'id': t['spellId']}
+                if t.get('definitionId'):
+                    # TraitDefinition id: what the game's C_Traits calls report for the talent.
+                    row['d'] = t['definitionId']
                 spell = spells.get(t['spellId'])
                 fx = []
                 if spell and spell['passive']:
@@ -343,6 +388,115 @@ def build_talents(spells, curves):
     return out
 
 
+# --------------------------------------------------------------------------
+# Stat weights
+# --------------------------------------------------------------------------
+
+EP_STATS = {
+    'StatStrength': 'strength', 'StatAgility': 'agility', 'StatStamina': 'stamina', 'StatIntellect': 'intellect',
+    'StatSpirit': 'spirit', 'StatAttackPower': 'attackPower', 'StatRangedAttackPower': 'rangedAttackPower',
+    'StatHitRating': 'hit', 'StatCritRating': 'crit', 'StatHasteRating': 'haste',
+    'StatArmorPenetration': 'armorPenetration', 'StatExpertiseRating': 'expertise', 'StatDefenseRating': 'defense',
+    'StatBlockRating': 'block', 'StatBlockValue': 'blockValue', 'StatDodgeRating': 'dodge', 'StatParryRating': 'parry',
+    'StatArmor': 'armor', 'StatHealth': 'health', 'StatMP5': 'mp5', 'StatHP5': 'hp5',
+    'StatHealingPower': 'healingPower', 'StatSpellDamage': 'spellDamage', 'StatSpellPiercing': 'spellPiercing',
+    'StatArcaneDamage': 'arcaneDamage', 'StatFireDamage': 'fireDamage', 'StatFrostDamage': 'frostDamage',
+    'StatHolyDamage': 'holyDamage', 'StatNatureDamage': 'natureDamage', 'StatShadowDamage': 'shadowDamage',
+    # Weapon damage per second, by the slot the weapon goes in.
+    'PseudoStatMainHandDps': 'dps', 'PseudoStatOffHandDps': 'offHandDps', 'PseudoStatRangedDps': 'rangedDps',
+}
+SPEC_LABELS = {'dps': 'DPS', 'feralcat': 'Feral Cat', 'feralbear': 'Feral Bear'}
+
+
+def balanced(text, start):
+    """The text of the bracket group that opens at text[start]."""
+    depth = 0
+    for i in range(start, len(text)):
+        if text[i] == '(':
+            depth += 1
+        elif text[i] == ')':
+            depth -= 1
+            if depth == 0:
+                return text[start:i + 1]
+    return text[start:]
+
+
+def build_weights():
+    """Stat weight presets exactly as WoWSims Forever publishes them per spec
+    (ui/specs/<class>/<spec>/presets.ts). They are measured by its simulator."""
+    out = {}
+    specs_dir = os.path.join(SRC, 'ui/specs')
+    for cls in sorted(os.listdir(specs_dir)):
+        if not os.path.isdir(os.path.join(specs_dir, cls)):
+            continue
+        for spec in sorted(os.listdir(os.path.join(specs_dir, cls))):
+            path = os.path.join(specs_dir, cls, spec, 'presets.ts')
+            if not os.path.isfile(path):
+                continue
+            with open(path, encoding='utf-8') as fh:
+                text = fh.read()
+            for m in re.finditer(r'makePresetEpWeights\(', text):
+                call = balanced(text, m.end() - 1)
+                name = re.search(r"'([^']+)'", call)
+                body = call
+                if 'Stats.fromMap' not in call:
+                    # makePresetEpWeights('Cat', DefaultEp): the map is a named constant.
+                    var = re.search(r",\s*(\w+)\s*,?\s*\)$", call)
+                    decl = var and re.search(r'const %s = Stats\.fromMap\(' % var.group(1), text)
+                    if not decl:
+                        continue
+                    body = balanced(text, decl.end() - 1)
+                weights = {}
+                for key, value in re.findall(r'\[(?:Stat|PseudoStat)\.(\w+)\]:\s*(-?[\d.]+)', body):
+                    stat = EP_STATS.get(key)
+                    if stat and float(value):
+                        weights.setdefault(stat, float(value))
+                if name and weights:
+                    out.setdefault(cls.upper(), []).append({
+                        'id': '%s.%s' % (spec, re.sub(r'[^a-z0-9]+', '-', name.group(1).lower()).strip('-')),
+                        'spec': SPEC_LABELS.get(spec, spec.capitalize()),
+                        'label': name.group(1),
+                        'weights': weights,
+                    })
+    return out
+
+
+def build_class_rules():
+    """What each class can equip, from WoWSims Forever's generated
+    capabilities table (ui/sim/player/classes/capabilities_auto_gen.ts)."""
+    with open(os.path.join(SRC, 'ui/sim/player/classes/capabilities_auto_gen.ts'), encoding='utf-8') as fh:
+        text = fh.read()
+
+    def section(name):
+        start = text.index('export const %s' % name)
+        return text[start:text.index('\n};', start)]
+
+    def rows(name):
+        return re.findall(r'\[Class\.Class(\w+)\]: \[(.*)\],', section(name))
+
+    out = {}
+    armor_rank = {'Cloth': 1, 'Leather': 2, 'Mail': 3, 'Plate': 4}
+    for cls, body in rows('CLASS_ARMOR_TYPES'):
+        types = re.findall(r'ArmorType\.ArmorType(\w+)', body)
+        out[cls.upper()] = {'armor': max(armor_rank[t] for t in types), 'weapons': {}, 'ranged': [], 'shield': False,
+                            'dualWield': False}
+    for cls, body in rows('CLASS_WEAPON_TYPES'):
+        for kind, two in re.findall(r'weaponType: WeaponType\.WeaponType(\w+), canUseTwoHand: (true|false)', body):
+            if kind == 'Shield':
+                out[cls.upper()]['shield'] = True
+            elif kind != 'OffHand':
+                # Value: whether the class can also use the two-handed kind.
+                out[cls.upper()]['weapons'][kind] = two == 'true'
+    for cls, body in rows('CLASS_RANGED_WEAPON_TYPES'):
+        out[cls.upper()]['ranged'] = re.findall(r'RangedWeaponType\.RangedWeaponType(\w+)', body)
+    start = text.index('export const SPEC_CAN_DUAL_WIELD')
+    for spec in re.findall(r'Spec\.Spec(\w+)', text[start:text.index(']);', start)]):
+        for cls in out:
+            if spec.upper().endswith(cls):
+                out[cls]['dualWield'] = True
+    return out
+
+
 def write(path, data):
     full = os.path.join(ROOT, path)
     os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -358,9 +512,12 @@ def main():
         db = json.load(fh)
     items = build_items(db)
     write('app/public/itemdb.json', {'source': 'wowsims/forever@' + commit, 'items': items})
+    write('app/src/data/enchants.json', build_enchants(db))
     spells, curves = parse_spells(os.path.join(SRC, 'sim/core/spelldata/spells_auto_gen.go'))
     write('app/src/data/talents.json', build_talents(spells, curves))
     write('app/src/data/auras.json', build_auras(spells))
+    write('app/src/data/classRules.json', build_class_rules())
+    write('app/src/data/weights.json', {'source': 'wowsims/forever@' + commit, 'classes': build_weights()})
     print('%d items, %d spells read' % (len(items), len(spells)))
 
 

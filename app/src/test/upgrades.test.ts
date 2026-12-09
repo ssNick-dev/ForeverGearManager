@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { findUpgrades, GOALS, scoreStats, unusable, UPGRADE_SLOTS } from '../engine/upgrades'
+import { findUpgrades, goalsFor, scoreStats, unusable, UPGRADE_SLOTS } from '../engine/upgrades'
 import { equippedSet, itemsByUid } from '../engine/sets'
 import { parseImport } from '../lib/importer'
 import type { ItemDb } from '../lib/itemdb'
 
 const db = JSON.parse(readFileSync(new URL('../../public/itemdb.json', import.meta.url), 'utf8')) as ItemDb
 const snapshot = parseImport(readFileSync(new URL('./fixtures/nightelf-warrior-60-v0.1.3.txt', import.meta.url), 'utf8'))[0]
-const survival = GOALS[0].weights
+const survival = goalsFor('WARRIOR').find((g) => g.id === 'protection.pre-bis-balanced')!.weights
 
 describe('item database', () => {
   it('holds every equippable item once, with a slot the app knows', () => {
@@ -30,6 +30,27 @@ describe('item database', () => {
       expect({ name: row.n, stats: pick(row.st) }).toEqual({ name: item.name, stats: pick(item.stats) })
     }
     expect(checked).toBeGreaterThanOrEqual(15)
+  })
+})
+
+describe('stat weights', () => {
+  it('are the ones WoWSims Forever publishes, not ours', () => {
+    // ui/specs/warrior/protection/presets.ts, PreBiSBalancedEpWeights.
+    expect(survival).toEqual({
+      stamina: 1.15, hp5: 0.07, strength: 0.63, agility: 0.58, attackPower: 0.27, hit: 0.04, crit: 0.43, haste: 0.26,
+      expertise: 2.06, armorPenetration: 0.11, defense: 0.41, blockValue: 0.8, dodge: 0.11, parry: 0.13, armor: 0.07, dps: 1.38,
+    })
+    expect(goalsFor('WARRIOR').map((g) => g.id)).toEqual([
+      'dps.pre-bis-fury', 'dps.pre-bis-arms', 'dps.pre-bis-fury-2h', 'protection.pre-bis-offensive', 'protection.pre-bis-balanced',
+    ])
+    expect(goalsFor('MAGE')).toEqual([])
+  })
+
+  it('weigh weapon damage by the hand it goes in', () => {
+    const weights = { dps: 2, offHandDps: 1 }
+    expect(scoreStats({ dps: 50 }, weights, 'mainHand')).toBe(100)
+    expect(scoreStats({ dps: 50 }, weights, 'offHand')).toBe(50)
+    expect(scoreStats({ dps: 50 }, weights, 'ranged')).toBe(0)
   })
 })
 
@@ -59,7 +80,7 @@ describe('upgrade finder', () => {
   it('compares rings with the weaker of the two worn', () => {
     const byUid = itemsByUid(snapshot.items)
     const worn = equippedSet(snapshot)
-    const scores = ['finger1', 'finger2'].map((s) => scoreStats(byUid.get(worn[s]!)!.stats, survival))
+    const scores = ['finger1', 'finger2'].map((s) => scoreStats(byUid.get(worn[s]!)!.stats, survival, 'finger'))
     expect(findUpgrades(snapshot, db.items, 'finger', survival).replacesScore).toBe(Math.min(...scores))
   })
 

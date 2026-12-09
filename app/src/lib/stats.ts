@@ -1,3 +1,4 @@
+import enchantData from '../data/enchants.json'
 // Stat names and the two ways stats reach the app: the game's item-stats
 // call (keys like ITEM_MOD_STAMINA_SHORT) and, as a fallback, tooltip text.
 
@@ -86,7 +87,8 @@ const TOOLTIP_PATTERNS: [RegExp, string][] = [
   [/Increases your chance to block attacks with a shield by ([\d.]+)%/i, 'block'],
   [/Increases the block value of your shield by (\d+)/i, 'blockValue'],
   [/Improves your chance to get a critical strike (?:with melee and ranged attacks )?by ([\d.]+)%/i, 'crit'],
-  [/\+(\d+) Attack Power/i, 'attackPower'],
+  // Anchored so "+78 Attack Power against Undead" is not counted as plain attack power.
+  [/^\+(\d+) Attack Power$/i, 'attackPower'],
 ]
 
 /** Reads stats out of tooltip text. Set bonus lines are skipped. */
@@ -157,6 +159,29 @@ export function fromEnchant(lines: string[] | undefined): Record<string, number>
     }
   }
   return out
+}
+
+const ENCHANTS = enchantData as unknown as Record<string, [string, Record<string, number>]>
+
+/** The enchant effect id in an item link ("item:226872:928:..." is 928), if any. */
+export function enchantIdOf(link: string | undefined): number | undefined {
+  const id = Number(link?.match(/item:[-\d:]*/)?.[0].split(':')[2])
+  return id > 0 ? id : undefined
+}
+
+/** An enchant's name and stats from the item database, by effect id. */
+export function enchantFromDb(id: number | undefined): { name: string; stats: Record<string, number> } | undefined {
+  const row = id === undefined ? undefined : ENCHANTS[String(id)]
+  return row ? { name: row[0], stats: row[1] } : undefined
+}
+
+/**
+ * What an item's enchant adds. The database entry for the enchant id in the
+ * link is used when there is one: it does not depend on tooltip wording or
+ * the game's language. The tooltip line is the fallback.
+ */
+export function enchantStats(link: string | undefined, tip: string[] | undefined): Record<string, number> {
+  return enchantFromDb(enchantIdOf(link))?.stats ?? fromEnchant(tip)
 }
 
 export function statLabel(key: string): string {
