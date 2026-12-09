@@ -1,10 +1,13 @@
-import type { SavedSet } from '../engine/sets'
+import type { SavedSet, StatGoal } from '../engine/sets'
 
 // The set being built, its baselines and saved sets, per character. Kept in
 // localStorage: small, and losing it costs a few clicks, not data.
 export interface BuilderState {
   current?: SavedSet
+  /** Old form of the stat limits: a minimum per stat. Read once into `goals`, then left empty. */
   baselines: Record<string, number>
+  /** Stat priorities and ranges, highest priority first. */
+  goals?: StatGoal[]
   saved: { name: string; set: SavedSet }[]
   /** Add what the game sheet showed beyond base stats and items. Off by default. */
   includeSheetExtras?: boolean
@@ -20,6 +23,22 @@ export interface BuilderState {
   plannedBuffs?: number[]
 }
 
+function readGoals(parsed: { goals?: unknown; baselines?: unknown }): StatGoal[] {
+  if (Array.isArray(parsed.goals)) {
+    return parsed.goals
+      .filter((g): g is StatGoal => !!g && typeof g === 'object' && typeof (g as StatGoal).stat === 'string')
+      .map((g) => ({
+        stat: g.stat,
+        on: g.on !== false,
+        min: typeof g.min === 'number' ? g.min : undefined,
+        max: typeof g.max === 'number' ? g.max : undefined,
+      }))
+  }
+  // Baselines saved before priorities existed: each was a minimum.
+  const old = parsed.baselines && typeof parsed.baselines === 'object' ? (parsed.baselines as Record<string, unknown>) : {}
+  return Object.entries(old).flatMap(([stat, min]) => (typeof min === 'number' ? [{ stat, on: true, min }] : []))
+}
+
 const key = (characterKey: string) => `wim.builder.v1.${characterKey}`
 
 export function loadBuilder(characterKey: string): BuilderState {
@@ -28,7 +47,8 @@ export function loadBuilder(characterKey: string): BuilderState {
     if (parsed && typeof parsed === 'object') {
       return {
         current: parsed.current,
-        baselines: parsed.baselines ?? {},
+        baselines: {},
+        goals: readGoals(parsed),
         saved: parsed.saved ?? [],
         includeSheetExtras: parsed.includeSheetExtras === true,
         talents: parsed.talents !== false,

@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { hasTalentData, resolveAuras, resolveTalents, talentSummary } from '../engine/modifiers'
-import { RULES } from '../engine/rules'
 import {
-  assign, candidates, checkBaselines, equippedSet, fromSaved, itemsByUid, offHandBlocked,
+  assign, candidates, checkGoals, equippedSet, fromSaved, itemsByUid, offHandBlocked,
   SET_SLOTS, statLines, toSaved, type GearSet,
 } from '../engine/sets'
 import { withPlannedBuffs } from '../engine/buffPlan'
@@ -11,6 +10,7 @@ import { loadBuilder, saveBuilder, type BuilderState } from '../lib/builderStore
 import { formatStat } from '../lib/format'
 import { orderStatKeys, statLabel, statShort } from '../lib/stats'
 import { LOCATION_LABEL, type ItemInstance, type Snapshot } from '../lib/types'
+import { StatGoals } from './StatGoals'
 import { ItemIcon } from './ItemTile'
 import { wowheadLink } from '../lib/wowhead'
 import { ItemTooltip } from './ItemTooltip'
@@ -33,13 +33,6 @@ const GROUPS: { title: string; stats: string[] }[] = [
 const GROUPED = new Set(GROUPS.flatMap((g) => g.stats))
 const HEADLINE = ['health', 'armor', 'defense', 'hit']
 const SLOT = new Map(SET_SLOTS.map((s) => [s.id, s]))
-
-const BASIS_NOTE = {
-  table: 'base stats plus items',
-  sheet: 'character total from the game',
-  rule: 'level base plus items',
-  gear: 'items only',
-} as const
 
 const BASIS_TAG = { table: '', sheet: 'from sheet', rule: '', gear: 'items only' } as const
 
@@ -83,7 +76,6 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
   const [rankBy, setRankBy] = useState('')
   const [name, setName] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
-  const [newStat, setNewStat] = useState('')
   const [hover, setHover] = useState<{ item: ItemInstance; anchor: DOMRect } | null>(null)
 
   // Persist the working set and baselines as they change.
@@ -137,14 +129,13 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
     })
   const hasSheet = Object.keys(snapshot.sheet).length > 0
   const orderedLines = orderStatKeys(lines.map((l) => l.stat)).map((stat) => lines.find((l) => l.stat === stat)!)
-  const results = checkBaselines(stored.baselines, lines)
+  const goals = useMemo(() => stored.goals ?? [], [stored.goals])
+  const results = checkGoals(goals, lines).filter((r) => r.on && r.min !== undefined)
   const usesTables = lines.some((l) => l.basis === 'table')
   const allStats = useMemo(
     () => orderStatKeys(snapshot.items.flatMap((i) => Object.keys(i.stats)).filter((s) => s !== 'dps')),
     [snapshot],
   )
-  const baselineChoices = orderedLines.map((l) => l.stat).filter((stat) => !(stat in stored.baselines))
-  const label = statLabel
 
   const blocked = offHandBlocked(set, byUid)
   const current = set[activeSlot] ? byUid.get(set[activeSlot]!) : undefined
@@ -155,13 +146,6 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
   }, [activeSlot, snapshot, rankBy])
 
   const changed = SET_SLOTS.filter((s) => set[s.id] !== worn[s.id]).length
-
-  function setBaseline(stat: string, value: number | null) {
-    const baselines = { ...stored.baselines }
-    if (value === null) delete baselines[stat]
-    else baselines[stat] = value
-    setStored({ ...stored, baselines })
-  }
 
   function saveSet() {
     const trimmed = name.trim()
@@ -262,7 +246,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
         )}
         {results.length > 0 && (
           <span className={short === 0 ? 'fact met' : 'fact short'}>
-            Baselines{' '}
+            Minimums{' '}
             <strong>
               {results.length - short} of {results.length} met
             </strong>
@@ -537,75 +521,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
         </section>
 
 
-          <section className="panel">
-            <header className="panel-head">
-              <h2>Baselines</h2>
-              {results.length > 0 && (
-                <span className={results.every((r) => r.met) ? 'gain' : 'loss'}>
-                  {results.filter((r) => r.met).length} of {results.length} met
-                </span>
-              )}
-            </header>
-            {results.length === 0 && (
-              <p className="muted small">Set a minimum for any stat and the set is checked against it as you swap gear.</p>
-            )}
-            {results.map((r) => (
-              <div key={r.stat} className="baseline">
-                <div className="baseline-top">
-                  <span className="baseline-name">{label(r.stat)}</span>
-                  <span className={r.met ? 'gain' : 'loss'}>
-                    {show(r.value, r.unit)} / {' '}
-                    <input
-                      className="num-input"
-                      type="number"
-                      value={r.min}
-                      onChange={(e) => setBaseline(r.stat, Number(e.target.value) || 0)}
-                      aria-label={`Minimum ${label(r.stat)}`}
-                    />
-                  </span>
-                  <button className="ghost" onClick={() => setBaseline(r.stat, null)} aria-label={`Remove ${label(r.stat)} baseline`}>
-                    ✕
-                  </button>
-                </div>
-                <div className="meter">
-                  <div
-                    className={r.met ? 'meter-fill met' : 'meter-fill'}
-                    style={{ width: `${Math.max(0, Math.min(100, r.min > 0 ? (r.value / r.min) * 100 : 100))}%` }}
-                  />
-                </div>
-                <div className="muted small">
-                  {r.met ? `${show(r.margin, r.unit)} over` : `${show(-r.margin, r.unit)} short`}
-                  {' · '}
-                  {BASIS_NOTE[r.basis]}
-                </div>
-              </div>
-            ))}
-            <div className="baseline-add">
-              <select value={newStat} onChange={(e) => setNewStat(e.target.value)} aria-label="Stat for new baseline">
-                <option value="">Add a baseline…</option>
-                {baselineChoices.map((stat) => (
-                  <option key={stat} value={stat}>
-                    {label(stat)}
-                  </option>
-                ))}
-              </select>
-              <button
-                className="secondary"
-                disabled={!newStat}
-                onClick={() => {
-                  setBaseline(newStat, lines.find((l) => l.stat === newStat)?.value ?? 0)
-                  setNewStat('')
-                }}
-              >
-                Add
-              </button>
-            </div>
-            {!('defense' in stored.baselines) && (
-              <button className="link small" onClick={() => setBaseline('defense', RULES.defenseCritImmunity.value)}>
-                Use the raid tank Defense cap ({RULES.defenseCritImmunity.value})
-              </button>
-            )}
-          </section>
+          <StatGoals goals={goals} lines={lines} choices={orderedLines.map((l) => l.stat)} onChange={(next) => setStored({ ...stored, goals: next })} />
 
         </div>
       </div>

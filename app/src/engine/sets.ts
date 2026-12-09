@@ -434,6 +434,61 @@ export function checkBaselines(baselines: Record<string, number>, lines: StatLin
   })
 }
 
+/**
+ * One row of the stat priorities: a stat, whether it counts, and the range a
+ * set must land in. The order of the rows is the priority order.
+ */
+export interface StatGoal {
+  stat: string
+  on: boolean
+  /** The set must reach this. */
+  min?: number
+  /** More than this is wasted: the set still passes, and the surplus earns nothing. */
+  max?: number
+}
+
+export interface GoalResult extends StatGoal {
+  value: number
+  unit: '' | '%'
+  basis: Basis
+  /** True when the row is off, has no minimum, or the minimum is reached. */
+  met: boolean
+  /** How far under the minimum, 0 when met. */
+  short: number
+  /** How far over the maximum, 0 when inside it. */
+  over: number
+}
+
+export function checkGoals(goals: StatGoal[], lines: StatLine[]): GoalResult[] {
+  return goals.map((goal) => {
+    const line = lines.find((l) => l.stat === goal.stat)
+    const value = line?.value ?? 0
+    const short = goal.on && goal.min !== undefined && value < goal.min ? round(goal.min - value) : 0
+    const over = goal.on && goal.max !== undefined && value > goal.max ? round(value - goal.max) : 0
+    return { ...goal, value, unit: line?.unit ?? '', basis: line?.basis ?? 'gear', met: short === 0, short, over }
+  })
+}
+
+/** Moves a row up (-1) or down (+1) in the priority order. */
+export function moveGoal(goals: StatGoal[], stat: string, by: -1 | 1): StatGoal[] {
+  const from = goals.findIndex((g) => g.stat === stat)
+  const to = from + by
+  if (from < 0 || to < 0 || to >= goals.length) return goals
+  const out = [...goals]
+  ;[out[from], out[to]] = [out[to], out[from]]
+  return out
+}
+
+/** Keeps a row's range in order when one end is typed or dragged past the other. */
+export function withRange(goal: StatGoal, end: 'min' | 'max', value: number | undefined): StatGoal {
+  const next = { ...goal, [end]: value === undefined ? undefined : Math.max(0, value) }
+  if (next.min !== undefined && next.max !== undefined && next.min > next.max) {
+    if (end === 'min') next.max = next.min
+    else next.min = next.max
+  }
+  return next
+}
+
 /** Identity that survives re-imports, unlike a uid, which is a bag position. */
 export function stableKey(item: ItemInstance): string {
   return item.link ?? `item:${item.itemId}`
