@@ -22,7 +22,7 @@ import { auraModifiers, mergeModifiers, resolveAuras, resolveTalents, talentModi
 import { blockValue, equippedSet, gearTotals, itemsByUid } from './sets'
 import type { Snapshot } from '../lib/types'
 
-export type CheckGroup = 'items' | 'formula' | 'totals'
+export type CheckGroup = 'items' | 'formula' | 'totals' | 'armory'
 export type CheckStatus = 'match' | 'differs' | 'missing'
 
 export interface Check {

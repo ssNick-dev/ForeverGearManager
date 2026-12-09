@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { ARMORY_STATS, armoryChecks, parseArmoryJson, type ArmoryValues } from '../engine/armory'
 import { exportedModifiers, summarize, validateSnapshot, type Check, type CheckGroup } from '../engine/validate'
 import type { Snapshot } from '../lib/types'
 
@@ -102,6 +103,103 @@ export function Validation({ snapshot }: { snapshot: Snapshot }) {
           </section>
         )
       })}
+      <Armory snapshot={snapshot} />
     </div>
+  )
+}
+
+const ARMORY_KEY = 'wim.armory.'
+
+function readArmory(key: string): ArmoryValues {
+  try {
+    return JSON.parse(localStorage.getItem(ARMORY_KEY + key) ?? '{}') as ArmoryValues
+  } catch {
+    return {}
+  }
+}
+
+/** The official Armory as a second source: the player enters what their Armory page shows. */
+function Armory({ snapshot }: { snapshot: Snapshot }) {
+  const key = snapshot.character.key
+  const [values, setValues] = useState<ArmoryValues>(() => readArmory(key))
+  const [pasteError, setPasteError] = useState<string | null>(null)
+  const checks = useMemo(() => armoryChecks(snapshot, values), [snapshot, values])
+  const byStat = new Map(checks.map((c) => [c.stat, c]))
+  const matched = checks.filter((c) => c.status === 'match').length
+
+  function update(next: ArmoryValues) {
+    setValues(next)
+    try {
+      localStorage.setItem(ARMORY_KEY + key, JSON.stringify(next))
+    } catch {
+      // Remembering the numbers is a convenience only.
+    }
+  }
+
+  function paste(text: string) {
+    if (!text.trim()) return
+    try {
+      const found = parseArmoryJson(text)
+      if (Object.keys(found).length === 0) setPasteError('No stats found in that JSON.')
+      else {
+        setPasteError(null)
+        update({ ...values, ...found })
+      }
+    } catch {
+      setPasteError('That is not JSON. Type the numbers in instead.')
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h3>Armory</h3>
+      <p className="muted small">
+        A second source that does not depend on the addon. Type in the numbers your character’s page on the official
+        Armory shows. The Armory counts talents but not buffs, so the app compares its totals without buffs.
+        {checks.length > 0 && ` ${matched} of ${checks.length} entered match.`}
+      </p>
+      <table className="plain">
+        <thead>
+          <tr>
+            <th>Stat</th>
+            <th className="num">App</th>
+            <th className="num">Armory</th>
+            <th className="num">Difference</th>
+            <th>How the app got it</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ARMORY_STATS.map(({ stat, label, unit }) => {
+            const check = byStat.get(stat)
+            const state = !check ? '' : check.status === 'match' ? 'ok' : 'bad'
+            return (
+              <tr key={stat}>
+                <td>
+                  <span className={`dot ${state}`} /> {label}
+                </td>
+                <td className="num">{check ? format(check.computed, check.unit).replace('.00%', '%') : ''}</td>
+                <td className="num">
+                  <input
+                    className="num-input"
+                    inputMode="decimal"
+                    aria-label={`Armory ${label}`}
+                    placeholder={unit === '%' ? '%' : ''}
+                    value={values[stat] ?? ''}
+                    onChange={(e) => update({ ...values, [stat]: e.target.value })}
+                  />
+                </td>
+                <td className="num">{check ? (check.residual ? signed(check.residual, check.unit) : '✓') : ''}</td>
+                <td className="muted small">{check?.how}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <p className="muted small">
+        Or paste the character statistics JSON from the Blizzard profile API:{' '}
+        <input className="armory-paste" aria-label="Armory statistics JSON" placeholder="{ … }" value="" onChange={(e) => paste(e.target.value)} />
+        {pasteError && <span className="warn-text"> {pasteError}</span>}
+      </p>
+    </section>
   )
 }
