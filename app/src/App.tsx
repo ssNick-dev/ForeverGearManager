@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AddonCheck } from './components/AddonCheck'
 import { ImportDialog } from './components/ImportDialog'
-import { ModelInspector } from './components/ModelInspector'
 import { Privacy } from './components/Privacy'
 import { Inventory } from './components/Inventory'
 import { SetBuilder } from './components/SetBuilder'
@@ -13,7 +12,7 @@ import { parseImport } from './lib/importer'
 import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
-type Screen = 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check' | 'model' | 'privacy'
+type Screen = 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check' | 'privacy'
 
 const ACTIVE_KEY = 'wim.activeCharacter'
 
@@ -138,9 +137,6 @@ export default function App() {
           <button className={screen === 'upgrades' ? 'nav on' : 'nav'} onClick={() => setScreen('upgrades')} disabled={!active}>
             Upgrades
           </button>
-          <button className={screen === 'model' ? 'nav on' : 'nav'} onClick={() => setScreen('model')} disabled={!active}>
-            3D model
-          </button>
           <button className="nav" disabled>
             Optimizer <span className="soon">next</span>
           </button>
@@ -171,7 +167,7 @@ export default function App() {
             ))}
           <p className="muted small">Your data stays in this browser.</p>
           <p className="muted small">
-            Character data from the Blizzard API. Not endorsed by or affiliated with Blizzard Entertainment.{' '}
+            Fan-made. Not endorsed by or affiliated with Blizzard Entertainment.{' '}
             <button className="link" onClick={() => setScreen('privacy')}>
               Privacy
             </button>
@@ -189,8 +185,6 @@ export default function App() {
           <Validation snapshot={active} />
         ) : screen === 'upgrades' ? (
           <Upgrades key={active.uid} snapshot={active} />
-        ) : screen === 'model' ? (
-          <ModelInspector key={active.uid} snapshot={active} />
         ) : screen === 'check' ? (
           <AddonCheck snapshot={active} />
         ) : screen === 'builder' ? (
