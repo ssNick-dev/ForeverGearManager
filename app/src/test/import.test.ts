@@ -15,7 +15,8 @@ describe('addon export into the importer', () => {
     expect(snapshot.character).toMatchObject({ name: 'Tester', class: 'WARRIOR', level: 60 })
     const byLocation = (loc: string) => snapshot.items.filter((i) => i.location === loc).map((i) => i.itemId)
     expect(byLocation('equipped')).toEqual([16731, 18348])
-    expect(byLocation('bags')).toEqual([13446, 12602])
+    // Backpack plus the reagent bag. Keyring items are not gear and are left out.
+    expect(byLocation('bags')).toEqual([13446, 12602, 13446])
     expect(byLocation('bank')).toEqual([16731])
     expect(snapshot.bankScannedAt).toBeGreaterThan(0)
     expect(snapshot.meta?.interface).toBe(16001)
@@ -61,6 +62,25 @@ describe('addon export into the importer', () => {
     const [snapshot] = parseImport(text)
     expect(snapshot.items.some((i) => i.location === 'bank')).toBe(false)
     expect(snapshot.bankScannedAt).toBeUndefined()
+  })
+
+  it('never reports a bank that was not seen open', () => {
+    const text = runAddon(`
+      SlashCmdList.FOREVERGEAREXPORT()
+      return ForeverGearExportDB.chars["Tester@Normal"].export
+    `)
+    const [snapshot] = parseImport(text)
+    expect(snapshot.items.filter((i) => i.location === 'bank')).toHaveLength(0)
+    expect(snapshot.bankScannedAt).toBeUndefined()
+  })
+
+  it('discards a bank recorded by an earlier version with the bank closed', () => {
+    const text = runAddon(`
+      ForeverGearExportDB.chars = { ["Tester@Normal"] = { bank = { { id = 13446, name = "x" } }, bankScannedAt = 5 } }
+      SlashCmdList.FOREVERGEAREXPORT()
+      return ForeverGearExportDB.chars["Tester@Normal"].export
+    `)
+    expect(parseImport(text)[0].bankScannedAt).toBeUndefined()
   })
 
   it('keeps the remembered bank after the bank is closed', () => {
@@ -111,7 +131,7 @@ describe('other import paths', () => {
     const escaped = exported.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
     const file = `\nForeverGearExportDB = {\n["chars"] = {\n["Tester@Normal"] = {\n["exportedAt"] = 1,\n["export"] = "${escaped}",\n},\n},\n}\n`
     const [snapshot] = parseImport(file)
-    expect(snapshot.items).toHaveLength(5)
+    expect(snapshot.items).toHaveLength(6)
     expect(snapshot.items.find((i) => i.itemId === 18348)!.name).toBe('Quel\'Serrar "the High Blade"')
   })
 

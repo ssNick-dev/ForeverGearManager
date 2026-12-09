@@ -1,4 +1,6 @@
-import { CLASS_BASE, CONVERSIONS, dodgePerAgility, PRIMARIES, raceOffsets, RATING_PER, TABLE_LEVEL } from './baseStats'
+import {
+  CLASS_BASE, CONVERSIONS, dodgePerAgility, PRIMARIES, racialBonuses, raceOffsets, RATING_PER, TABLE_LEVEL,
+} from './baseStats'
 import { RULES } from './rules'
 import type { ItemInstance, Snapshot } from '../lib/types'
 
@@ -108,6 +110,13 @@ const SHEET_KEYS: Record<string, string> = {
   armor: 'armor',
   defense: 'defense',
   health: 'healthMax',
+  attackPower: 'attackPower',
+  expertise: 'expertise',
+  crit: 'crit',
+  dodge: 'dodge',
+  parry: 'parry',
+  block: 'block',
+  blockValue: 'blockValue',
 }
 
 /**
@@ -158,6 +167,7 @@ function tableTotals(
   gear: Record<string, number>,
   classToken: string,
   race: Partial<Record<string, number>>,
+  racial: ReturnType<typeof racialBonuses>,
   shield: boolean,
   bonus: Bonus,
 ): Record<string, Total> {
@@ -169,7 +179,10 @@ function tableTotals(
     out[stat] = { value: round(value), unit, basis: 'table' }
   }
 
-  for (const stat of PRIMARIES) put(stat, row[stat] + (race[stat] ?? 0) + g(stat) + b(stat))
+  for (const stat of PRIMARIES) {
+    const multiplier = stat === 'spirit' ? racial.spiritMultiplier : 1
+    put(stat, Math.floor((row[stat] + (race[stat] ?? 0) + g(stat)) * multiplier) + b(stat))
+  }
   const strength = out.strength.value
   const agility = out.agility.value
   const stamina = out.stamina.value
@@ -178,52 +191,71 @@ function tableTotals(
   const staminaHealth = Math.min(stamina, 20) + Math.max(0, stamina - 20) * CONVERSIONS.healthPerStamina
   put('health', row.health + staminaHealth + b('health'))
   put('armor', g('armor') + agility * CONVERSIONS.armorPerAgility + b('armor'))
-  if (row.apPerStrength !== undefined) put('attackPower', row.attackPower + strength * row.apPerStrength + g('attackPower'))
+  if (row.apPerStrength !== undefined) {
+    put('attackPower', row.attackPower + strength * row.apPerStrength + g('attackPower') + b('attackPower'))
+  }
 
   const defense = CONVERSIONS.baseDefense + Math.floor(g('defense') / RATING_PER.defense) + b('defense')
   put('defense', defense)
   const fromDefense = (defense - CONVERSIONS.baseDefense) * CONVERSIONS.avoidancePerDefense
 
   put('hit', g('hit') / RATING_PER.hit, '%')
-  put('expertise', g('expertise') / RATING_PER.expertise, '%')
-  put('crit', row.baseCrit + agility * row.critPerAgility + g('crit') / RATING_PER.crit, '%')
-  put('dodge', row.baseDodge + agility * dodgePerAgility(classToken) + g('dodge') / RATING_PER.dodge + fromDefense, '%')
-  if (row.canParry) put('parry', CONVERSIONS.baseParry + g('parry') / RATING_PER.parry + fromDefense, '%')
+  put('expertise', g('expertise') / RATING_PER.expertise + b('expertise'), '%')
+  put('crit', row.baseCrit + racial.crit + agility * row.critPerAgility + g('crit') / RATING_PER.crit + b('crit'), '%')
+  put(
+    'dodge',
+    row.baseDodge + racial.dodge + agility * dodgePerAgility(classToken) + g('dodge') / RATING_PER.dodge + fromDefense + b('dodge'),
+    '%',
+  )
+  if (row.canParry) put('parry', CONVERSIONS.baseParry + g('parry') / RATING_PER.parry + fromDefense + b('parry'), '%')
   if (row.canBlock && shield) {
-    put('block', CONVERSIONS.baseBlock + g('block') / RATING_PER.block + fromDefense, '%')
-    put('blockValue', g('blockValue') + strength * CONVERSIONS.blockValuePerStrength)
+    put('block', CONVERSIONS.baseBlock + g('block') / RATING_PER.block + fromDefense + b('block'), '%')
+    put('blockValue', Math.floor(g('blockValue') + strength * CONVERSIONS.blockValuePerStrength) + b('blockValue'))
   }
   return out
 }
 
-/** Stats the sheet can correct directly. Primaries first: the rest derive from them. */
+/** Stats the sheet can correct. Attributes first: the rest derive from them. */
 const CORRECTED_FIRST = PRIMARIES as readonly string[]
-const CORRECTED_THEN = ['health', 'armor', 'defense']
+const CORRECTED_THEN = ['health', 'armor', 'defense', 'attackPower', 'expertise', 'crit', 'dodge', 'parry', 'block', 'blockValue']
 
-function tableBased(set: GearSet, snapshot: Snapshot, byUid: Map<string, ItemInstance>) {
+export interface TotalsOptions {
+  /**
+   * Add whatever the game's sheet showed beyond base stats and items at
+   * export: talents, and any buffs that were active at that moment.
+   */
+  includeSheetExtras?: boolean
+}
+
+function tableBased(set: GearSet, snapshot: Snapshot, byUid: Map<string, ItemInstance>, options: TotalsOptions) {
   const classToken = snapshot.character.class ?? ''
   const race = raceOffsets(snapshot.character.race, snapshot.character.raceName)
   if (snapshot.character.level !== TABLE_LEVEL || !(classToken in CLASS_BASE) || !race) return undefined
+  const racial = racialBonuses(snapshot.character.race)
 
   const worn = equippedSet(snapshot)
   const wornGear = gearTotals(worn, byUid)
   const wornShield = hasShield(worn, byUid)
+  const compute = (gear: Record<string, number>, shield: boolean, bonus: Bonus) =>
+    tableTotals(gear, classToken, race, racial, shield, bonus)
 
-  // Whatever the game showed beyond base plus items is kept as a flat bonus.
   const bonus: Bonus = {}
-  let reference = tableTotals(wornGear, classToken, race, wornShield, bonus)
-  for (const stat of CORRECTED_FIRST) {
-    const seen = sheetNumber(snapshot, stat)
-    if (seen !== undefined) bonus[stat] = round(seen - reference[stat].value)
+  if (options.includeSheetExtras) {
+    for (const group of [CORRECTED_FIRST, CORRECTED_THEN]) {
+      const reference = compute(wornGear, wornShield, bonus)
+      for (const stat of group) {
+        const seen = sheetNumber(snapshot, stat)
+        if (seen !== undefined && reference[stat]) bonus[stat] = round(seen - reference[stat].value)
+      }
+    }
   }
-  reference = tableTotals(wornGear, classToken, race, wornShield, bonus)
-  for (const stat of CORRECTED_THEN) {
-    const seen = sheetNumber(snapshot, stat)
-    if (seen !== undefined) bonus[stat] = round(seen - reference[stat].value)
-  }
-  reference = tableTotals(wornGear, classToken, race, wornShield, bonus)
   const gear = gearTotals(set, byUid)
-  return { totals: tableTotals(gear, classToken, race, hasShield(set, byUid), bonus), reference, gear, bonus }
+  return {
+    totals: compute(gear, hasShield(set, byUid), bonus),
+    reference: compute(wornGear, wornShield, bonus),
+    gear,
+    bonus,
+  }
 }
 
 /**
@@ -249,7 +281,7 @@ function fallbackTotals(
   }
 
   // Flat stats: the sheet's total moved by the gear change, or items only.
-  const handled = new Set(['defense', 'hit', 'expertise', 'crit', 'dodge', 'parry', 'block', 'armor'])
+  const handled = new Set(['defense', 'hit', 'expertise', 'crit', 'dodge', 'parry', 'block', 'armor', 'health'])
   for (const stat of new Set([...Object.keys(gear), ...Object.keys(wornGear), ...PRIMARIES])) {
     if (handled.has(stat)) continue
     const seen = sheetNumber(snapshot, stat)
@@ -306,9 +338,9 @@ function fallbackTotals(
  * so per-level bases are read from the character's own sheet; see
  * fallbackTotals.
  */
-export function statLines(set: GearSet, snapshot: Snapshot): StatLine[] {
+export function statLines(set: GearSet, snapshot: Snapshot, options: TotalsOptions = {}): StatLine[] {
   const byUid = itemsByUid(snapshot.items)
-  const table = tableBased(set, snapshot, byUid)
+  const table = tableBased(set, snapshot, byUid, options)
   const gear = table?.gear ?? gearTotals(set, byUid)
   let totals: Record<string, Total>
   let reference: Record<string, Total>

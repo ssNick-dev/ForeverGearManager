@@ -76,6 +76,19 @@ export function raceOffsets(race: string | undefined, raceName?: string): Partia
   return undefined
 }
 
+/**
+ * Racial bonuses that show on the character sheet (WoWSims racials.go).
+ * Keys as in RACE_OFFSETS.
+ */
+export function racialBonuses(race: string | undefined): { crit: number; dodge: number; spiritMultiplier: number } {
+  const key = (race ?? '').toLowerCase().replace(/[^a-z]/g, '')
+  return {
+    crit: key === 'human' ? 1 : 0,
+    dodge: key === 'nightelf' ? 1 : 0,
+    spiritMultiplier: key === 'human' ? 1.1 : 1,
+  }
+}
+
 /** Rating needed for one percent (or one Defense point) at level 60. */
 export const RATING_PER = {
   hit: 10,

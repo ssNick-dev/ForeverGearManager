@@ -65,6 +65,10 @@ export function fromGameStats(raw: Record<string, number> | undefined): Record<s
   return out
 }
 
+// Gear shows these stats as a percent in its tooltip, but the game counts
+// them as ratings. Tooltip values are converted so both sources agree.
+const RATING_PER_PERCENT = { hit: 10, crit: 14, expertise: 10, dodge: 12, parry: 15, block: 5 } as const
+
 const TOOLTIP_PATTERNS: [RegExp, string][] = [
   [/^\+?(\d+) Armor$/i, 'armor'],
   [/^\+(\d+) Stamina$/i, 'stamina'],
@@ -75,36 +79,45 @@ const TOOLTIP_PATTERNS: [RegExp, string][] = [
   [/^(\d+) Block$/i, 'blockValue'],
   [/^\(([\d.]+) damage per second\)$/i, 'dps'],
   [/Increased Defense \+(\d+)/i, 'defense'],
-  [/Increases (?:your )?defense(?: skill| rating)? by (\d+)/i, 'defense'],
-  [/Improves your chance to hit by (\d+)%/i, 'hit'],
-  [/Increases your hit(?: rating)? by (\d+)/i, 'hit'],
-  [/Increases your expertise(?: rating)? by (\d+)/i, 'expertise'],
-  [/Increases your chance to dodge an attack by (\d+)%/i, 'dodge'],
-  [/Increases your chance to parry an attack by (\d+)%/i, 'parry'],
-  [/Increases your chance to block attacks with a shield by (\d+)%/i, 'block'],
+  [/Improves your chance to hit by ([\d.]+)%/i, 'hit'],
+  [/Reduces chance to be Dodged or Parried by ([\d.]+)%/i, 'expertise'],
+  [/Increases your chance to dodge an attack by ([\d.]+)%/i, 'dodge'],
+  [/Increases your chance to parry an attack by ([\d.]+)%/i, 'parry'],
+  [/Increases your chance to block attacks with a shield by ([\d.]+)%/i, 'block'],
   [/Increases the block value of your shield by (\d+)/i, 'blockValue'],
-  [/Improves your chance to get a critical strike by (\d+)%/i, 'crit'],
+  [/Improves your chance to get a critical strike by ([\d.]+)%/i, 'crit'],
   [/\+(\d+) Attack Power/i, 'attackPower'],
 ]
 
-/** Reads stats out of tooltip text. Used only when the game call gave nothing. */
+/** Reads stats out of tooltip text. Set bonus lines are skipped. */
 export function fromTooltip(lines: string[] | undefined): Record<string, number> {
   const out: Record<string, number> = {}
   if (!lines) return out
   for (const line of lines) {
+    if (/^\s*(\(\d+\)\s*)?Set:/i.test(line)) continue
     // A tab separates the left and right halves of a tooltip row.
     for (const part of line.split('\t')) {
       const text = part.replace(/^Equip:\s*/i, '').replace(/\.$/, '').trim()
       for (const [pattern, key] of TOOLTIP_PATTERNS) {
         const match = text.match(pattern)
         if (match) {
-          out[key] = round((out[key] ?? 0) + Number(match[1]))
+          const perPercent = RATING_PER_PERCENT[key as keyof typeof RATING_PER_PERCENT] ?? 1
+          out[key] = round((out[key] ?? 0) + Number(match[1]) * perPercent)
           break
         }
       }
     }
   }
   return out
+}
+
+/**
+ * Stats the game's item-stats call leaves out but the tooltip shows. On
+ * build 71346 that is a shield's block value ("38 Block").
+ */
+export function tooltipOnly(lines: string[] | undefined): Record<string, number> {
+  const { blockValue } = fromTooltip(lines)
+  return blockValue ? { blockValue } : {}
 }
 
 export function statLabel(key: string): string {
