@@ -32,6 +32,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # Optional: the 3D model proxy URL, from Settings > Secrets and variables > Actions > Variables.
+          VITE_MODEL_PROXY: ${{ vars.MODEL_PROXY_URL }}
       - name: Package the addon for download
         run: cd ../addon && zip -r ../app/dist/ForeverGearExport.zip ForeverGearExport
       - uses: actions/upload-pages-artifact@v3

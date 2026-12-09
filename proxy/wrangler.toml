@@ -1,0 +1,11 @@
+name = "wim-model-proxy"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Sites allowed to use this proxy, comma separated. Add your own test address if needed.
+ALLOWED_ORIGINS = "https://ssnick-dev.github.io,http://localhost:5173,http://localhost:4173"
+
+# Set the Blizzard keys as secrets, never here:
+#   npx wrangler secret put BLIZZARD_CLIENT_ID
+#   npx wrangler secret put BLIZZARD_CLIENT_SECRET
