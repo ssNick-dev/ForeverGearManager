@@ -9,7 +9,7 @@
 -- from the export alone.
 
 local ADDON_NAME, ns = ...
-local VERSION = "0.1.1"
+local VERSION = "0.1.2"
 local PREFIX = "WIM1:"
 
 ForeverGearExportDB = ForeverGearExportDB or {}
@@ -254,10 +254,17 @@ local function sheet()
   s.healthMax = call(UnitHealthMax, "player")
   local _, armor = call(UnitArmor, "player")
   s.armor = armor
+  -- base is the attribute with no gear or buffs: the game's own per-level
+  -- value for this race and class, which no game file publishes.
+  local base = {}
   for i, statName in ipairs(STAT_NAMES) do
-    local _, effective = call(UnitStat, "player", i)
+    local _, effective, posBuff, negBuff = call(UnitStat, "player", i)
     s[statName] = effective
+    if effective and posBuff and negBuff then
+      base[statName] = effective - posBuff - negBuff
+    end
   end
+  if next(base) then s.base = base end
   local defBase, defMod = call(UnitDefense, "player")
   if defBase then s.defense = defBase + (defMod or 0) end
   s.dodge = call(GetDodgeChance)

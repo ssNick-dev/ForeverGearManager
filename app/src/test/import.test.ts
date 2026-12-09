@@ -47,6 +47,8 @@ describe('addon export into the importer', () => {
     const [snapshot] = parseImport(runAddon(withBank))
     expect(snapshot.sheet).toMatchObject({ healthMax: 6120, armor: 6100, defense: 342, stamina: 113 })
     expect(snapshot.sheet.dodge).toBeCloseTo(12.3457, 4)
+    // Stamina 113 with 30 from gear and buffs and 2 lost to a debuff.
+    expect(snapshot.sheet.base).toMatchObject({ stamina: 85 })
     expect(snapshot.sheet).not.toHaveProperty('parry')
     expect(snapshot.sheet.ratings).toEqual({ '6': 30 })
   })

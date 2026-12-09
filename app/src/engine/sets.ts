@@ -226,35 +226,85 @@ function tableBased(set: GearSet, snapshot: Snapshot, byUid: Map<string, ItemIns
   return { totals: tableTotals(gear, classToken, race, hasShield(set, byUid), bonus), reference, gear, bonus }
 }
 
-/** Totals without tables: the sheet where it has a value, a level rule, or items only. */
-function fallbackTotals(gear: Record<string, number>, wornGear: Record<string, number>, snapshot: Snapshot) {
+/**
+ * Totals below level 60, where no base stat tables exist. Rating
+ * conversions are the same at every level (the game's CombatRatings table
+ * is flat), so hit, expertise, parry and block are worked out exactly as at
+ * 60. Anything that depends on a per-level base (attributes, health, armor,
+ * and the Agility part of crit and dodge) starts from the character's own
+ * sheet and moves with the gear change.
+ */
+function fallbackTotals(
+  set: GearSet,
+  snapshot: Snapshot,
+  byUid: Map<string, ItemInstance>,
+): Record<string, Total> {
+  const gear = gearTotals(set, byUid)
+  const wornGear = gearTotals(equippedSet(snapshot), byUid)
+  const g = (stat: string) => gear[stat] ?? 0
+  const change = (stat: string) => g(stat) - (wornGear[stat] ?? 0)
   const out: Record<string, Total> = {}
-  const stats = new Set([...Object.keys(gear), ...Object.keys(wornGear)])
-  const level = snapshot.character.level
-  if (level) stats.add('defense')
-  for (const stat of stats) {
-    const value = gear[stat] ?? 0
+  const put = (stat: string, value: number, basis: Basis, unit: '' | '%' = '') => {
+    out[stat] = { value: round(value), unit, basis }
+  }
+
+  // Flat stats: the sheet's total moved by the gear change, or items only.
+  const handled = new Set(['defense', 'hit', 'expertise', 'crit', 'dodge', 'parry', 'block', 'armor'])
+  for (const stat of new Set([...Object.keys(gear), ...Object.keys(wornGear), ...PRIMARIES])) {
+    if (handled.has(stat)) continue
     const seen = sheetNumber(snapshot, stat)
-    if (seen !== undefined) {
-      out[stat] = { value: round(seen + value - (wornGear[stat] ?? 0)), unit: '', basis: 'sheet' }
-    } else if (stat === 'defense' && level) {
-      out[stat] = { value: level * RULES.baseDefensePerLevel.value + value, unit: '', basis: 'rule' }
-    } else {
-      out[stat] = { value, unit: '', basis: 'gear' }
-    }
+    if (seen !== undefined) put(stat, seen + change(stat), 'sheet')
+    else if (stat in gear || stat in wornGear) put(stat, g(stat), 'gear')
   }
+
   const health = sheetNumber(snapshot, 'health')
-  if (health !== undefined) {
-    const staminaChange = (gear.stamina ?? 0) - (wornGear.stamina ?? 0)
-    out.health = { value: Math.round(health + staminaChange * RULES.healthPerStamina.value), unit: '', basis: 'sheet' }
+  if (health !== undefined) put('health', health + change('stamina') * CONVERSIONS.healthPerStamina, 'sheet')
+
+  const armor = sheetNumber(snapshot, 'armor')
+  if (armor !== undefined) put('armor', armor + change('armor') + change('agility') * CONVERSIONS.armorPerAgility, 'sheet')
+  else if (g('armor') || wornGear.armor) put('armor', g('armor'), 'gear')
+
+  const level = snapshot.character.level
+  const seenDefense = sheetNumber(snapshot, 'defense')
+  const baseDefense = level ? level * RULES.baseDefensePerLevel.value : undefined
+  let defenseAboveBase = Math.floor(g('defense') / RATING_PER.defense)
+  if (seenDefense !== undefined) {
+    put('defense', seenDefense + change('defense'), 'sheet')
+    if (baseDefense !== undefined) defenseAboveBase = seenDefense + change('defense') - baseDefense
+  } else if (baseDefense !== undefined) {
+    put('defense', baseDefense + defenseAboveBase, 'rule')
+  } else if (g('defense')) {
+    put('defense', g('defense'), 'gear')
   }
+  const fromDefense = defenseAboveBase * CONVERSIONS.avoidancePerDefense
+
+  put('hit', g('hit') / RATING_PER.hit, 'rule', '%')
+  put('expertise', g('expertise') / RATING_PER.expertise, 'rule', '%')
+
+  const row = CLASS_BASE[snapshot.character.class ?? '']
+  if (row?.canParry) put('parry', CONVERSIONS.baseParry + g('parry') / RATING_PER.parry + fromDefense, 'rule', '%')
+  if (row?.canBlock && hasShield(set, byUid)) {
+    put('block', CONVERSIONS.baseBlock + g('block') / RATING_PER.block + fromDefense, 'rule', '%')
+  }
+
+  // Crit and dodge have an Agility part whose per-level rate is not known.
+  // With the sheet's percent, only the rating and Defense changes are applied.
+  const wornDefenseChange = change('defense') * CONVERSIONS.avoidancePerDefense
+  const dodge = snapshot.sheet.dodge
+  if (typeof dodge === 'number') put('dodge', dodge + change('dodge') / RATING_PER.dodge + wornDefenseChange, 'sheet', '%')
+  else if (g('dodge') || wornGear.dodge) put('dodge', g('dodge') / RATING_PER.dodge, 'gear', '%')
+  const crit = snapshot.sheet.crit
+  if (typeof crit === 'number') put('crit', crit + change('crit') / RATING_PER.crit, 'sheet', '%')
+  else if (g('crit') || wornGear.crit) put('crit', g('crit') / RATING_PER.crit, 'gear', '%')
+
   return out
 }
 
 /**
  * Every total is item stats plus a base. At level 60 the base comes from
  * class and race tables and the conversion rules. Below 60 no tables exist,
- * so the base is read from the character's own sheet where it has a value.
+ * so per-level bases are read from the character's own sheet; see
+ * fallbackTotals.
  */
 export function statLines(set: GearSet, snapshot: Snapshot): StatLine[] {
   const byUid = itemsByUid(snapshot.items)
@@ -266,9 +316,8 @@ export function statLines(set: GearSet, snapshot: Snapshot): StatLine[] {
     totals = table.totals
     reference = table.reference
   } else {
-    const wornGear = gearTotals(equippedSet(snapshot), byUid)
-    totals = fallbackTotals(gear, wornGear, snapshot)
-    reference = fallbackTotals(wornGear, wornGear, snapshot)
+    totals = fallbackTotals(set, snapshot, byUid)
+    reference = fallbackTotals(equippedSet(snapshot), snapshot, byUid)
   }
   const stats = new Set([...Object.keys(totals), ...Object.keys(reference)])
   const lines: StatLine[] = []

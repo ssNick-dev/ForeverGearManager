@@ -39,7 +39,7 @@ function UnitLevel() return 60 end
 function UnitFactionGroup() return "Alliance" end
 function UnitHealthMax() return 6120 end
 function UnitArmor() return 5000, 6100 end
-function UnitStat(_, i) return 100 + i, 110 + i end
+function UnitStat(_, i) return 100 + i, 110 + i, 30, -2 end
 function UnitDefense() return 300, 42 end
 function GetDodgeChance() return 12.3456789 end
 function GetCombatRating(i) return i == 6 and 30 or 0 end

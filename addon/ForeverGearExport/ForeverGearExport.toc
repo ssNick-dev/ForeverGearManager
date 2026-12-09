@@ -2,7 +2,7 @@
 ## Title: Forever Gear Export
 ## Notes: Exports equipped gear, bags and bank as one string for the WIM gear manager. Type /fge
 ## Author: Nick
-## Version: 0.1.1
+## Version: 0.1.2
 ## SavedVariables: ForeverGearExportDB
 
 Json.lua
