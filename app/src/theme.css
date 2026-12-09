@@ -1454,7 +1454,7 @@ table {
 }
 
 .headline-value {
-  font: 400 25px/1.1 var(--display);
+  font: 600 23px/1.15 var(--body);
   color: var(--text-strong);
 }
 
@@ -2203,4 +2203,148 @@ tr.dim {
 }
 .privacy ul {
   padding-left: 20px;
+}
+
+/* Talents */
+.talents {
+  display: grid;
+  gap: 16px;
+}
+.talent-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.talent-head h2 {
+  margin: 0 0 4px;
+}
+.talent-count {
+  margin-left: 12px;
+  font-family: var(--body);
+  font-size: 13px;
+  font-weight: 400;
+}
+.talent-actions {
+  display: flex;
+  gap: 8px;
+}
+.talent-trees {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 16px;
+}
+.talent-tree h3 {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0;
+}
+.talent-grid {
+  display: grid;
+  gap: 14px 12px;
+  justify-content: center;
+  padding: 8px 0 4px;
+}
+.talent {
+  position: relative;
+  width: 56px;
+  height: 56px;
+}
+.talent-icon {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 8px;
+  border: 2px solid var(--line-strong);
+  background-color: var(--inset);
+  background-size: cover;
+  background-position: center;
+  cursor: pointer;
+  transition: border-color var(--fast), filter var(--fast), transform var(--fast);
+}
+.talent-icon:hover,
+.talent-icon:focus-visible {
+  transform: translateY(-1px);
+  border-color: var(--gold-text);
+}
+.talent.locked .talent-icon {
+  filter: grayscale(1) brightness(0.45);
+}
+.talent.open .talent-icon {
+  border-color: var(--good);
+  filter: brightness(0.8);
+}
+.talent.some .talent-icon {
+  border-color: var(--good);
+}
+.talent.full .talent-icon {
+  border-color: var(--gold);
+}
+.talent-rank {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  padding: 0 5px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-0);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.talent.some .talent-rank,
+.talent.open .talent-rank {
+  color: var(--good);
+}
+.talent.full .talent-rank {
+  color: var(--gold-text);
+}
+.talent-minus {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-0);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity var(--fast);
+}
+.talent:hover .talent-minus,
+.talent-minus:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .talent-minus {
+    opacity: 1;
+  }
+}
+.talent-foot {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 16px;
+}
+.talent-foot h3 {
+  margin-top: 0;
+}
+.talent-string,
+.talent-load input {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.talent-load {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.talent-refused {
+  color: var(--warn);
 }

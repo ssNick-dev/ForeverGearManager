@@ -5,6 +5,7 @@ import {
   assign, candidates, checkBaselines, equippedSet, fromSaved, itemsByUid, offHandBlocked,
   SET_SLOTS, statLines, toSaved, type GearSet,
 } from '../engine/sets'
+import { withPlannedTalents } from '../engine/talentPlan'
 import { loadBuilder, saveBuilder, type BuilderState } from '../lib/builderStore'
 import { formatStat } from '../lib/format'
 import { orderStatKeys, statLabel, statShort } from '../lib/stats'
@@ -97,29 +98,32 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
   }, [picking])
 
   const extras = stored.includeSheetExtras ?? false
-  const exported = snapshot.talents !== undefined || snapshot.auras !== undefined
+  // A build made on the Talents screen replaces the exported talents.
+  const planned = useMemo(() => withPlannedTalents(snapshot, stored.plannedTalents), [snapshot, stored.plannedTalents])
+  const isPlan = planned !== snapshot
+  const exported = planned.talents !== undefined || snapshot.auras !== undefined
   const useTalents = stored.talents !== false
   const useBuffs = stored.buffs !== false
   const disabledAuras = useMemo(() => stored.disabledAuras ?? [], [stored.disabledAuras])
   const lines = useMemo(
     () =>
-      statLines(set, snapshot, {
+      statLines(set, planned, {
         // The sheet correction stands in for talents and buffs on older exports only.
         includeSheetExtras: extras && !exported,
         talents: useTalents,
         buffs: useBuffs,
         disabledAuras,
       }),
-    [set, snapshot, extras, exported, useTalents, useBuffs, disabledAuras],
+    [set, planned, extras, exported, useTalents, useBuffs, disabledAuras],
   )
   const talents = useMemo(() => {
     const mainHand = set.mainHand ? byUid.get(set.mainHand) : undefined
     const offHand = set.offHand ? byUid.get(set.offHand) : undefined
-    return resolveTalents(snapshot.character.class, snapshot.talents, {
+    return resolveTalents(snapshot.character.class, planned.talents, {
       mainHand,
       shield: offHand?.slot === 'Shield' && mainHand?.slot !== 'Two-Hand',
     })
-  }, [set, byUid, snapshot])
+  }, [set, byUid, snapshot, planned])
   const auras = useMemo(() => resolveAuras(snapshot.auras), [snapshot])
   const countedTalents = talents.filter((t) => t.effects.length > 0)
   const toggleAura = (id: number) =>
@@ -341,17 +345,17 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                     <input
                       type="checkbox"
                       checked={useTalents}
-                      disabled={snapshot.talents === undefined}
+                      disabled={planned.talents === undefined}
                       onChange={(e) => setStored({ ...stored, talents: e.target.checked })}
                     />
-                    Talents{' '}
+                    {isPlan ? 'Planned talents' : 'Talents'}{' '}
                     <span className="muted">
-                      {snapshot.talents === undefined
+                      {planned.talents === undefined
                         ? 'could not be read from the game'
-                        : talentSummary(snapshot.character.class, snapshot.talents)}
+                        : talentSummary(snapshot.character.class, planned.talents)}
                     </span>
                   </label>
-                  {snapshot.talents !== undefined && !hasTalentData(snapshot.character.class) && (
+                  {planned.talents !== undefined && !hasTalentData(snapshot.character.class) && (
                     <p className="muted small">No talent data for this class yet.</p>
                   )}
                   {countedTalents.length > 0 && (
@@ -366,7 +370,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                       ))}
                     </ul>
                   )}
-                  {snapshot.talents !== undefined && hasTalentData(snapshot.character.class) && (
+                  {planned.talents !== undefined && hasTalentData(snapshot.character.class) && (
                     <p className="muted small">
                       {countedTalents.length === 0 ? 'None of your talents change these numbers. ' : ''}
                       Talents that only change abilities are not listed.

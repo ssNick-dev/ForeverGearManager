@@ -5,6 +5,7 @@ import { ImportDialog } from './components/ImportDialog'
 import { Privacy } from './components/Privacy'
 import { Inventory } from './components/Inventory'
 import { SetBuilder } from './components/SetBuilder'
+import { Talents } from './components/Talents'
 import { Upgrades } from './components/Upgrades'
 import { Validation } from './components/Validation'
 import { deleteCharacter, groupByCharacter, loadSnapshots, saveSnapshots } from './lib/db'
@@ -13,11 +14,12 @@ import { parseImport } from './lib/importer'
 import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
-type Screen = 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check' | 'privacy'
+type Screen = 'inventory' | 'builder' | 'talents' | 'upgrades' | 'validate' | 'check' | 'privacy'
 
 const SCREENS: { id: Screen; label: string }[] = [
   { id: 'builder', label: 'Character' },
   { id: 'inventory', label: 'Inventory' },
+  { id: 'talents', label: 'Talents' },
   { id: 'upgrades', label: 'Upgrades' },
   { id: 'validate', label: 'Validation' },
   { id: 'check', label: 'Addon check' },
@@ -170,6 +172,8 @@ export default function App() {
             <Welcome onImport={() => setImporting(true)} onSample={() => accept(parseImport(sampleExport()))} />
           ) : screen === 'validate' ? (
             <Validation snapshot={active} />
+          ) : screen === 'talents' ? (
+            <Talents key={active.uid} snapshot={active} />
           ) : screen === 'upgrades' ? (
             <Upgrades key={active.uid} snapshot={active} />
           ) : screen === 'check' ? (
@@ -187,7 +191,7 @@ export default function App() {
         <span>
           Fan-made. Not endorsed by or affiliated with Blizzard Entertainment.{' '}
           <button className="link" onClick={() => setScreen('privacy')}>
-            Privacy
+            Privacy and credits
           </button>
         </span>
         {active &&

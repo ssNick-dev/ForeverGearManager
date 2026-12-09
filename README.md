@@ -70,16 +70,25 @@ WowSims Exporter addon uses on Forever), with two fallbacks for other clients.
 Item icons are looked up by item ID from Wowhead's tooltip service. If that
 lookup is unavailable, tiles show a slot label and everything else still works.
 
-## Credits
+## Credits and licences
 
-Level 60 base stats, stat conversions, the item database, talent trees and
-spell effects come from [WoWSims Forever](https://github.com/wowsims/forever)
-(MIT licence, Copyright (c) 2022 wowsims team). See
-`app/src/engine/baseStats.ts` and `scripts/gen_game_data.py` for the exact
-files and commit.
+- Level 60 base stats, stat conversions, the item database, talent trees,
+  spell effects and stat weights come from
+  [WoWSims Forever](https://github.com/wowsims/forever) (MIT licence,
+  Copyright (c) 2022 wowsims team). See `app/src/engine/baseStats.ts` and
+  `scripts/gen_game_data.py` for the exact files and commit.
+- Item links, icons and tooltips come from [Wowhead](https://www.wowhead.com),
+  loaded in the visitor's browser. Nothing from Wowhead is stored in this
+  repository.
+- Fonts: Marcellus and Inter (SIL Open Font License 1.1). Built with React (MIT).
 
-## Export format
+Full licence texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md),
+which is also published with the site. Add any new runtime dependency or
+copied data there; `npm test` checks that every runtime dependency is listed.
 
-The addon emits `WIM1:` followed by JSON: `character`, `sheet` (the game's own
-stat totals), `talents`, `auras`, `equipped`, `bags`, `bank`, `bankScannedAt`, `pending` and a
-`meta` block describing the client. See `app/src/lib/importer.ts`.
+WIM is free and fan-made, with no ads, paid features or donation requests,
+and the addon's code is plain, unobfuscated Lua, as Blizzard's UI Add-On
+Development Policy requires. It is not made, endorsed or supported by
+Blizzard Entertainment. World of Warcraft® and Blizzard Entertainment® are
+trademarks or registered trademarks of Blizzard Entertainment, Inc. in the
+U.S. and/or other countries.

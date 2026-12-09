@@ -1,16 +1,23 @@
-const ISSUES = 'https://github.com/ssNick-dev/ForeverGearManager/issues'
+const REPO = 'https://github.com/ssNick-dev/ForeverGearManager'
+const ISSUES = `${REPO}/issues`
+const NOTICES = './THIRD_PARTY_NOTICES.txt'
 
-/** What the site stores and sends, in plain words. */
+/** What the site stores and sends, and whose work it uses, in plain words. */
 export function Privacy() {
   return (
     <section className="panel privacy">
-      <h1>Privacy and data</h1>
+      <h1>Privacy and credits</h1>
       <p className="muted small">Last updated 9 December 2026</p>
 
       <h2>Who we are</h2>
       <p>
         WIM is a free, fan-made, non-commercial tool. It has no accounts, no ads, no paid features and no donation
-        prompts. It is not made, endorsed or supported by Blizzard Entertainment, and is not affiliated with Blizzard.
+        prompts. It is not made, endorsed or supported by Blizzard Entertainment®, and is not affiliated with Blizzard
+        Entertainment. Its source code, including the in-game addon, is public on{' '}
+        <a href={REPO} target="_blank" rel="noreferrer">
+          GitHub
+        </a>
+        .
       </p>
 
       <h2>What stays in your browser</h2>
@@ -28,6 +35,39 @@ export function Privacy() {
         GitHub Pages.
       </p>
 
+      <h2>Credits and licences</h2>
+      <ul>
+        <li>
+          Base stats, stat conversions, the item database, talent trees, buff effects and stat weights come from{' '}
+          <a href="https://github.com/wowsims/forever" target="_blank" rel="noreferrer">
+            WoWSims Forever
+          </a>{' '}
+          (MIT licence, Copyright (c) 2022 wowsims team).
+        </li>
+        <li>
+          Item links, icons and tooltips are provided by{' '}
+          <a href="https://www.wowhead.com" target="_blank" rel="noreferrer">
+            Wowhead
+          </a>
+          , loaded from Wowhead in your browser.
+        </li>
+        <li>
+          The addon reads talents the way the{' '}
+          <a href="https://github.com/wowsims/exporter" target="_blank" rel="noreferrer">
+            WowSims Exporter
+          </a>{' '}
+          addon does on WoW Forever.
+        </li>
+        <li>Fonts: Marcellus and Inter (SIL Open Font License 1.1). Built with React (MIT licence).</li>
+      </ul>
+      <p>
+        Full licence texts:{' '}
+        <a href={NOTICES} target="_blank" rel="noreferrer">
+          third-party notices
+        </a>
+        .
+      </p>
+
       <h2>Questions</h2>
       <p>
         For anything about this page, open an issue on{' '}
@@ -38,8 +78,9 @@ export function Privacy() {
       </p>
 
       <p className="muted small">
-        World of Warcraft and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment,
-        Inc. Game data and images belong to their owners.
+        World of Warcraft® and Blizzard Entertainment® are trademarks or registered trademarks of Blizzard
+        Entertainment, Inc. in the U.S. and/or other countries. Item names, icons and other game content belong to
+        Blizzard Entertainment, Inc.
       </p>
     </section>
   )

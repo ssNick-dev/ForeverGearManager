@@ -15,7 +15,7 @@ type EffectKind = 'stat' | 'statPct' | 'flat'
 type TalentEffect = [EffectKind, string, number[]]
 type AuraEffect = [EffectKind, string, number]
 
-interface TalentDef {
+export interface TalentDef {
   n: string
   r: number
   c: number
@@ -23,16 +23,25 @@ interface TalentDef {
   id: number
   /** TraitDefinition id. */
   d?: number
+  /** Row and column of the talent that must be at full rank first. */
+  p?: [number, number]
+  /** Icon name. */
+  i?: string
   fx?: TalentEffect[]
   /** Item class (2 weapon, 4 armor) and subclass bit mask the talent needs equipped. */
   eq?: [number, number]
 }
-interface TreeDef {
+export interface TreeDef {
   name: string
   talents: TalentDef[]
 }
 
 const TREES = talentData as unknown as Record<string, TreeDef[]>
+
+/** The class's talent trees, empty when the app has none for it. */
+export function talentTrees(classToken: string | undefined): TreeDef[] {
+  return TREES[classToken ?? ''] ?? []
+}
 const AURAS = auraData as unknown as Record<string, [string, AuraEffect[]]>
 
 /**
@@ -89,7 +98,7 @@ const NAMES: Record<string, string> = {
   crit: 'crit', hit: 'hit', dodge: 'dodge', parry: 'parry', block: 'block',
 }
 
-function describe(kind: EffectKind, stat: string, amount: number): string {
+export function describeEffect(kind: EffectKind, stat: string, amount: number): string {
   const name = NAMES[stat] ?? stat.split('+').map((s) => s[0].toUpperCase() + s.slice(1)).join(' and ')
   const sign = amount < 0 ? '' : '+'
   if (kind === 'statPct') return `${sign}${amount}% ${name}`
@@ -134,7 +143,7 @@ export function hasTalentData(classToken: string | undefined): boolean {
 }
 
 /** Finds an exported talent in the trees: its tree's index and its definition. */
-function locate(trees: TreeDef[] | undefined, t: TalentPoint): { tree?: TreeDef; index: number; def?: TalentDef } {
+export function locateTalent(trees: TreeDef[] | undefined, t: TalentPoint): { tree?: TreeDef; index: number; def?: TalentDef } {
   if (t.def !== undefined) {
     for (const [index, tree] of (trees ?? []).entries()) {
       const def = tree.talents.find((d) => d.d === t.def)
@@ -166,14 +175,14 @@ export function resolveTalents(classToken: string | undefined, talents: TalentPo
   const out: ResolvedTalent[] = []
   for (const t of talents ?? []) {
     if (!t.rank) continue
-    const { tree, def } = locate(trees, t)
+    const { tree, def } = locateTalent(trees, t)
     const rank = def ? Math.min(t.rank, def.m) : t.rank
     const resolved: ResolvedTalent = {
       tree: tree?.name ?? t.tabName ?? `Tree ${t.tab}`,
       name: def?.n ?? t.name,
       rank,
       max: def?.m ?? t.maxRank ?? rank,
-      effects: (def?.fx ?? []).map(([kind, stat, values]) => describe(kind, stat, values[rank - 1] ?? 0)),
+      effects: (def?.fx ?? []).map(([kind, stat, values]) => describeEffect(kind, stat, values[rank - 1] ?? 0)),
       def,
     }
     const blocked = def?.fx ? gearAllows(def, gear) : undefined
@@ -218,7 +227,7 @@ export function talentSummary(classToken: string | undefined, talents: TalentPoi
   const trees = TREES[classToken ?? '']
   const tabs = new Map<number, number>()
   for (const t of talents ?? []) {
-    const at = locate(trees, t).index + 1
+    const at = locateTalent(trees, t).index + 1
     tabs.set(at, (tabs.get(at) ?? 0) + t.rank)
   }
   const count = Math.max(trees?.length ?? 0, ...tabs.keys())
@@ -246,7 +255,7 @@ export function resolveAuras(auras: AuraInfo[] | undefined): ResolvedAura[] {
     return {
       id: aura.id,
       name: aura.name ?? known?.[0] ?? `Spell ${key}`,
-      effects: (known?.[1] ?? []).map(([kind, stat, amount]) => describe(kind, stat, amount)),
+      effects: (known?.[1] ?? []).map(([kind, stat, amount]) => describeEffect(kind, stat, amount)),
       source: observed ? 'observed' : known ? 'game' : 'none',
       raw: known?.[1],
     }
