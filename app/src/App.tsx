@@ -191,7 +191,7 @@ export default function App() {
           <p className="muted small">
             Fan-made. Not endorsed by or affiliated with Blizzard Entertainment.{' '}
             <button className="link" onClick={() => setScreen('privacy')}>
-              Privacy
+              Privacy and credits
             </button>
           </p>
         </div>
