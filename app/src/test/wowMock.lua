@@ -65,6 +65,32 @@ function GetTalentInfo(tab, i)
   local t = TALENTS[tab][i]
   return t[1], 132292, t[2], t[3], t[4], t[5]
 end
+-- WoW Forever's own way to read talents; the globals above are absent there
+-- (tests remove them to take this path).
+C_SpecializationInfo = {
+  GetTalentInfo = function(query)
+    local t = TALENTS[query.specializationIndex] and TALENTS[query.specializationIndex][query.talentIndex]
+    if not t then return nil end
+    return { name = t[1], icon = 132292, tier = t[2], column = t[3], rank = t[4], maxRank = t[5], spellID = 12320, talentID = 7 }
+  end,
+  GetSpecializationInfo = function(tab) return 70 + tab, TAB_NAMES[tab] end,
+}
+-- The trait system, as WoW Forever stores talents. Definition ids are the
+-- real ones for Deflection, Cruelty and Shield Specialization. Tests switch
+-- it on with MOCK_TRAITS = true.
+local TRAIT_NODES = { [11] = { 135488, 2, 5 }, [12] = { 135489, 0, 3 }, [21] = { 135470, 5, 5 }, [31] = { 135507, 5, 5 } }
+C_ClassTalents = { GetActiveConfigID = function() return MOCK_TRAITS and 900 or nil end }
+C_Traits = {
+  GetConfigInfo = function(id) return id == 900 and { treeIDs = { 1 } } or nil end,
+  GetTreeNodes = function() return { 11, 12, 21, 31 } end,
+  GetNodeInfo = function(_, node)
+    local n = TRAIT_NODES[node]
+    return { currentRank = n[2], ranksPurchased = n[2], maxRanks = n[3], activeEntry = { entryID = node * 10 } }
+  end,
+  GetEntryInfo = function(_, entry) return { definitionID = TRAIT_NODES[entry / 10][1] } end,
+  GetDefinitionInfo = function(def) return { spellID = def + 1 } end,
+}
+C_Spell = { GetSpellName = function(id) return "Spell " .. id end }
 local AURAS = {
   { name = "Mark of the Wild", spellId = 9885, applications = 0, points = { 385, 16 } },
   { name = "Blessing of Kings", spellId = 20217, applications = 0, points = {} },
