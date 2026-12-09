@@ -11,7 +11,7 @@ export function Privacy() {
 
       <h2>Who we are</h2>
       <p>
-        WIM is a free, fan-made, non-commercial tool. It has no accounts, no ads, no paid features and no donation
+        Forever Gear Manager is a free, fan-made, non-commercial tool. It has no accounts, no ads, no paid features and no donation
         prompts. It is not made, endorsed or supported by Blizzard Entertainment®, and is not affiliated with Blizzard
         Entertainment. Its source code, including the in-game addon, is public on{' '}
         <a href={REPO} target="_blank" rel="noreferrer">
@@ -23,7 +23,7 @@ export function Privacy() {
       <h2>What stays in your browser</h2>
       <p>
         The exports you paste, your saved sets and your settings are stored only in this browser (IndexedDB and local
-        storage). There is no WIM server or database that receives them, and WIM never asks for your Battle.net
+        storage). There is no Forever Gear Manager server or database that receives them, and the site never asks for your Battle.net
         password or any sign-in. You can delete a character with “Remove this character”, or everything by clearing
         this site’s data in your browser.
       </p>

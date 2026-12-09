@@ -92,9 +92,9 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <button className="brand" onClick={() => setScreen('builder')} aria-label="WIM, go to Character">
+        <button className="brand" onClick={() => setScreen('builder')} aria-label="Forever Gear Manager, go to Character">
           <Crest size={30} />
-          <span className="brand-mark">WIM</span>
+          <span className="brand-mark">Forever Gear Manager</span>
         </button>
 
         <nav className="tabs" aria-label="Screens">

@@ -1,6 +1,6 @@
 # Third-party notices
 
-WIM (Forever Gear Manager) is a free, fan-made, non-commercial tool. It is not
+Forever Gear Manager is a free, fan-made, non-commercial tool. It is not
 made, endorsed or supported by Blizzard Entertainment, and is not affiliated
 with Blizzard Entertainment.
 
