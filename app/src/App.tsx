@@ -185,7 +185,7 @@ export default function App() {
           ) : screen === 'inventory' ? (
             <Inventory key={active.uid} snapshot={active} />
           ) : (
-            <SetBuilder key={active.uid} snapshot={active} />
+            <SetBuilder key={active.uid} snapshot={active} onNavigate={setScreen} />
           )}
         </div>
       </main>

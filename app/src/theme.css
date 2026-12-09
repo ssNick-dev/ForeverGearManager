@@ -2603,3 +2603,9 @@ tr.dim {
 .goal.over .goal-note {
   color: var(--warn);
 }
+
+/* Character: what the totals count */
+.sheet-counted {
+  margin: 0 0 8px;
+  color: var(--muted);
+}

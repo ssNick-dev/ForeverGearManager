@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  buffCounts,
   buffGroups,
   buffName,
   exportedBuffIds,
@@ -156,7 +157,11 @@ export function Buffs({ snapshot }: { snapshot: Snapshot }) {
   }, [characterKey, chosen]);
 
   const exported = useMemo(() => exportedBuffIds(snapshot), [snapshot]);
-  const plan = chosen ?? exported;
+  // A plan saved earlier may hold buffs that change nothing; they are not shown or counted.
+  const plan = useMemo(
+    () => (chosen ?? exported).filter(buffCounts),
+    [chosen, exported],
+  );
   const groups = buffGroups();
   const same =
     chosen === undefined ||
