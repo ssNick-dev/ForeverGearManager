@@ -21,6 +21,8 @@ export interface BuilderState {
   plannedTalents?: string
   /** Buffs and consumables chosen on the Buffs screen, by spell id. Absent: use the buffs in the export. */
   plannedBuffs?: number[]
+  /** Goal the optimizer ranks sets by: a weights preset id, or 'priorities'. */
+  optimizeFor?: string
 }
 
 function readGoals(parsed: { goals?: unknown; baselines?: unknown }): StatGoal[] {
@@ -56,6 +58,7 @@ export function loadBuilder(characterKey: string): BuilderState {
         disabledAuras: Array.isArray(parsed.disabledAuras) ? parsed.disabledAuras : [],
         plannedTalents: typeof parsed.plannedTalents === 'string' ? parsed.plannedTalents : undefined,
         plannedBuffs: Array.isArray(parsed.plannedBuffs) ? parsed.plannedBuffs.filter((x: unknown) => typeof x === 'number') : undefined,
+        optimizeFor: typeof parsed.optimizeFor === 'string' ? parsed.optimizeFor : undefined,
       }
     }
   } catch {

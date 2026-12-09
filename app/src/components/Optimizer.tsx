@@ -1,0 +1,249 @@
+import { useEffect, useMemo, useState } from 'react'
+import { withPlannedBuffs } from '../engine/buffPlan'
+import { optimize, type OptimizeResult } from '../engine/optimizer'
+import { equippedSet, itemsByUid, SET_SLOTS, statLines, toSaved, type StatGoal } from '../engine/sets'
+import { withPlannedTalents } from '../engine/talentPlan'
+import { goalsFor, unusable, WEIGHTS_SOURCE } from '../engine/upgrades'
+import { loadBuilder, saveBuilder } from '../lib/builderStore'
+import { formatStat } from '../lib/format'
+import { loadItemDb, type DbItem } from '../lib/itemdb'
+import { orderStatKeys, QUALITY_NAMES, statLabel } from '../lib/stats'
+import { LOCATION_LABEL, type ItemInstance, type Snapshot } from '../lib/types'
+import { StatGoals } from './StatGoals'
+
+/** The choice that ranks sets by the stat priorities alone. */
+const PRIORITIES_ONLY = 'priorities'
+
+function show(value: number, unit: string): string {
+  return unit === '%' ? `${value.toFixed(2)}%` : formatStat(value)
+}
+
+function signed(value: number, unit: string): string {
+  const text = show(Math.abs(value), unit)
+  return value > 0 ? `+${text}` : value < 0 ? `-${text}` : ''
+}
+
+function ItemName({ item }: { item?: ItemInstance }) {
+  if (!item) return <span className="muted">Empty</span>
+  return <span className={`q${item.quality}`} title={QUALITY_NAMES[item.quality]}>{item.name}</span>
+}
+
+/** Finds the best set the character can make from the gear it owns. */
+export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavigate?: (screen: 'builder') => void }) {
+  const characterKey = snapshot.character.key
+  const [stored, setStored] = useState(() => loadBuilder(characterKey))
+  const [db, setDb] = useState<Map<number, DbItem> | null>(null)
+  const [result, setResult] = useState<{ answer: OptimizeResult; inputs: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    // Class and level rules come from the item database. Without it the search still runs on everything owned.
+    loadItemDb().then((d) => live && setDb(new Map(d.items.map((i) => [i.id, i]))), () => live && setDb(new Map()))
+    return () => {
+      live = false
+    }
+  }, [])
+  useEffect(() => {
+    // Read again at save time: other screens keep their own fields in the same record.
+    saveBuilder(characterKey, { ...loadBuilder(characterKey), goals: stored.goals, optimizeFor: stored.optimizeFor })
+  }, [characterKey, stored.goals, stored.optimizeFor])
+
+  // Talents and buffs as set on their tabs.
+  const planned = useMemo(
+    () => withPlannedBuffs(withPlannedTalents(snapshot, stored.plannedTalents), stored.plannedBuffs),
+    [snapshot, stored.plannedTalents, stored.plannedBuffs],
+  )
+  const presets = useMemo(() => goalsFor(snapshot.character.class), [snapshot])
+  const fallback = presets.find((g) => g.id === 'protection.pre-bis-balanced') ?? presets[0]
+  const chosen = stored.optimizeFor === PRIORITIES_ONLY ? undefined : presets.find((g) => g.id === stored.optimizeFor) ?? fallback
+  const goals: StatGoal[] = useMemo(() => stored.goals ?? [], [stored.goals])
+  const worn = useMemo(() => equippedSet(planned), [planned])
+  const wornLines = useMemo(() => statLines(worn, planned, {}), [worn, planned])
+  const byUid = useMemo(() => itemsByUid(snapshot.items), [snapshot])
+  const inputs = JSON.stringify([goals, chosen?.id ?? PRIORITIES_ONLY, stored.plannedTalents, stored.plannedBuffs])
+  const nothingToRank = !chosen && !goals.some((g) => g.on)
+
+  function run() {
+    setBusy(true)
+    // Let the button repaint before the search holds the page for a moment.
+    setTimeout(() => {
+      const answer = optimize(planned, goals, {
+        weights: chosen?.weights,
+        unusable: (item, slotId) => {
+          const row = db?.get(item.itemId)
+          return row ? unusable(row, planned, slotId) : undefined
+        },
+      })
+      setResult({ answer, inputs })
+      setBusy(false)
+    }, 30)
+  }
+
+  function useSet() {
+    if (!result) return
+    saveBuilder(characterKey, { ...loadBuilder(characterKey), current: toSaved(result.answer.best.set, byUid) })
+    onNavigate?.('builder')
+  }
+
+  const answer = result?.answer
+  const stale = result !== null && result.inputs !== inputs
+  const missed = answer?.best.goals.filter((g) => g.on && g.short > 0) ?? []
+  const minimums = answer?.best.goals.filter((g) => g.on && g.min !== undefined) ?? []
+  const statRows = answer
+    ? orderStatKeys(answer.best.lines.map((l) => l.stat)).map((stat) => {
+        const now = answer.current.lines.find((l) => l.stat === stat)
+        const best = answer.best.lines.find((l) => l.stat === stat)!
+        return { stat, unit: best.unit, now: now?.value ?? 0, best: best.value }
+      })
+    : []
+
+  return (
+    <div className="optimizer">
+      <div className="optimizer-side">
+        <section className="panel">
+          <header className="panel-head">
+            <h2>
+              Optimize for{' '}
+              <span
+                className="hint"
+                title={`The search looks at every piece of gear you own: equipped, bags and bank. First every minimum in your stat priorities must be met. Then the goal is pushed as high as it goes, and a stat above its maximum earns nothing for the part above. Goals are WoWSims' published stat weights (${WEIGHTS_SOURCE}). Talents and buffs are counted as set on their tabs.`}
+              >
+                ?
+              </span>
+            </h2>
+          </header>
+          <div className="optimizer-controls">
+            <select
+              value={chosen?.id ?? PRIORITIES_ONLY}
+              aria-label="Goal to optimize for"
+              onChange={(e) => setStored({ ...stored, optimizeFor: e.target.value })}
+            >
+              {presets.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.spec}: {g.label}
+                </option>
+              ))}
+              <option value={PRIORITIES_ONLY}>My stat priorities, in their order</option>
+            </select>
+            <button type="button" className="primary" disabled={busy || db === null || nothingToRank} onClick={run}>
+              {busy ? 'Searching…' : 'Find the best set'}
+            </button>
+          </div>
+          <p className="muted small optimizer-status">
+            {nothingToRank
+              ? 'Add a stat priority below so there is something to rank sets by.'
+              : stale
+                ? 'Settings changed since this result. Run the search again.'
+                : answer
+                  ? `${answer.evaluated.toLocaleString()} sets compared.`
+                  : db === null
+                    ? 'Loading the item database…'
+                    : 'Searches equipped gear, bags and bank.'}
+          </p>
+        </section>
+        <StatGoals
+          goals={goals}
+          lines={answer && !stale ? answer.best.lines : wornLines}
+          choices={orderStatKeys(wornLines.map((l) => l.stat))}
+          onChange={(next) => setStored({ ...stored, goals: next })}
+        />
+      </div>
+
+      <div className="optimizer-main">
+        {!answer ? (
+          <section className="panel">
+            <h2>Best set</h2>
+            <p className="muted">
+              Pick a goal, set any minimums and maximums in your stat priorities, then run the search. The result is
+              compared with the gear you have equipped.
+            </p>
+          </section>
+        ) : (
+          <>
+            <section className={stale ? 'panel optimizer-result stale' : 'panel optimizer-result'}>
+              <header className="panel-head">
+                <h2>Best set</h2>
+                <button type="button" className="secondary" disabled={answer.changes.length === 0} onClick={useSet}>
+                  Open in Character
+                </button>
+              </header>
+              <p className={missed.length > 0 ? 'loss' : 'gain'}>
+                {missed.length > 0
+                  ? `No set you own meets every minimum. The closest is short by ${missed.map((g) => `${show(g.short, g.unit)} ${statLabel(g.stat)}`).join(', ')}.`
+                  : minimums.length > 0
+                    ? `All ${minimums.length} ${minimums.length === 1 ? 'minimum is' : 'minimums are'} met.`
+                    : 'No minimums are set, so only the goal decides.'}
+              </p>
+              {chosen && (
+                <p>
+                  Goal value <span className="num-text">{answer.current.score.toFixed(1)}</span> equipped,{' '}
+                  <span className="num-text">{answer.best.score.toFixed(1)}</span> best{' '}
+                  <span className={answer.best.score >= answer.current.score ? 'gain' : 'loss'}>
+                    ({signed(Math.round((answer.best.score - answer.current.score) * 10) / 10, '') || 'no change'})
+                  </span>
+                </p>
+              )}
+              {answer.changes.length === 0 ? (
+                <p className="muted">What you have equipped is already the best set found.</p>
+              ) : (
+                <table className="plain optimizer-table">
+                  <thead>
+                    <tr>
+                      <th>Slot</th>
+                      <th>Equipped</th>
+                      <th>Best</th>
+                      <th>Where</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {answer.changes.map((c) => (
+                      <tr key={c.slotId}>
+                        <td>{SET_SLOTS.find((s) => s.id === c.slotId)?.label}</td>
+                        <td>
+                          <ItemName item={c.from} />
+                        </td>
+                        <td>
+                          <ItemName item={c.to} />
+                        </td>
+                        <td className="muted">{c.to ? LOCATION_LABEL[c.to.location] : ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+
+            <section className={stale ? 'panel optimizer-result stale' : 'panel optimizer-result'}>
+              <header className="panel-head">
+                <h2>Character sheet</h2>
+              </header>
+              <table className="plain optimizer-table">
+                <thead>
+                  <tr>
+                    <th>Stat</th>
+                    <th className="num">Equipped</th>
+                    <th className="num">Best</th>
+                    <th className="num">Change</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {statRows.map((r) => (
+                    <tr key={r.stat}>
+                      <td>{statLabel(r.stat)}</td>
+                      <td className="num">{show(r.now, r.unit)}</td>
+                      <td className="num">{show(r.best, r.unit)}</td>
+                      <td className={r.best > r.now ? 'num gain' : r.best < r.now ? 'num loss' : 'num'}>
+                        {signed(Math.round((r.best - r.now) * 100) / 100, r.unit)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

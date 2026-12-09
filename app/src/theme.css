@@ -3101,3 +3101,66 @@ html {
   font-size: 11.5px;
   color: var(--faint);
 }
+
+/* Optimizer */
+.optimizer {
+  display: grid;
+  grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .optimizer {
+    grid-template-columns: 1fr;
+  }
+}
+.optimizer-side,
+.optimizer-main {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.optimizer-side > *,
+.optimizer-main > * {
+  min-width: 0;
+  max-width: none;
+  margin-top: 0;
+}
+.optimizer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.optimizer-controls select {
+  flex: 1;
+  min-width: 0;
+}
+.optimizer-controls button {
+  flex: none;
+  /* Wide enough for both labels, so the row does not move while searching. */
+  min-width: 150px;
+}
+.optimizer-status {
+  min-height: 18px;
+  margin: 8px 0 0;
+}
+.optimizer-result.stale {
+  opacity: 0.55;
+}
+.optimizer-table {
+  width: 100%;
+}
+.optimizer-table th {
+  text-align: left;
+}
+.optimizer-table th.num {
+  text-align: right;
+}
+.num-text {
+  font-family: var(--body);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+.optimizer-table span[class^='q'] {
+  color: var(--qt, var(--q));
+}
