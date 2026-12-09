@@ -48,7 +48,7 @@ export function dodgePerAgility(classToken: string): number {
 
 // Offsets every class of a race gets. Keys are lower-cased race tokens with
 // spaces removed (UnitRace); Undead is "Scourge" in the game's own naming.
-const RACE_OFFSETS: Record<string, Partial<Record<Primary, number>>> = {
+export const RACE_OFFSETS: Record<string, Partial<Record<Primary, number>>> = {
   human: {},
   orc: { agility: -3, strength: 3, intellect: -3, spirit: 3, stamina: 2 },
   dwarf: { agility: -4, strength: 2, intellect: -1, spirit: -1, stamina: 3 },
@@ -101,6 +101,7 @@ export const RATING_PER = {
 } as const
 
 export const CONVERSIONS = {
+  // Live game, build 71346: the sheet shows Defense 314 / 300 at level 60.
   baseDefense: 300,
   /** Percent of miss, dodge, parry, block and crit taken per Defense point. */
   avoidancePerDefense: 0.04,

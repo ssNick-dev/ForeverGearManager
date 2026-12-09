@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AddonCheck } from './components/AddonCheck'
 import { Crest, Icon } from './components/Icons'
 import { ImportDialog } from './components/ImportDialog'
+import { Privacy } from './components/Privacy'
 import { Inventory } from './components/Inventory'
 import { SetBuilder } from './components/SetBuilder'
 import { Upgrades } from './components/Upgrades'
@@ -12,7 +13,7 @@ import { parseImport } from './lib/importer'
 import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
-type Screen = 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check'
+type Screen = 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check' | 'privacy'
 
 const SCREENS: { id: Screen; label: string; icon: 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check'; blurb: string }[] = [
   { id: 'inventory', label: 'Inventory', icon: 'inventory', blurb: 'All the gear this character owns, worn or stored.' },
@@ -84,7 +85,7 @@ export default function App() {
 
   if (snapshots === null) return null
 
-  const page = active ? SCREENS.find((s) => s.id === screen) ?? SCREENS[0] : null
+  const page = active && screen !== 'privacy' ? SCREENS.find((s) => s.id === screen) ?? SCREENS[0] : null
   const others = latest.filter((s) => s !== active)
 
   return (
@@ -94,7 +95,7 @@ export default function App() {
           <Crest size={42} />
           <div className="brand-text">
             <span className="brand-mark">WIM</span>
-            <span className="brand-sub">WoW Forever gear manager</span>
+            <span className="brand-sub">Gear manager</span>
           </div>
         </div>
 
@@ -152,7 +153,7 @@ export default function App() {
               className={page?.id === s.id ? 'nav on' : 'nav'}
               aria-current={page?.id === s.id ? 'page' : undefined}
               onClick={() => setScreen(s.id)}
-              disabled={!active}
+              disabled={!active && s.id !== 'inventory'}
             >
               <Icon name={s.icon} />
               {s.label}
@@ -187,6 +188,12 @@ export default function App() {
               </button>
             ))}
           <p className="muted small">Your data stays in this browser.</p>
+          <p className="muted small">
+            Fan-made. Not endorsed by or affiliated with Blizzard Entertainment.{' '}
+            <button className="link" onClick={() => setScreen('privacy')}>
+              Privacy
+            </button>
+          </p>
         </div>
       </aside>
 
@@ -201,7 +208,9 @@ export default function App() {
           </header>
         )}
         <div className="page-body" key={`${screen}-${active?.uid ?? ''}`}>
-          {!active ? (
+          {screen === 'privacy' ? (
+            <Privacy />
+          ) : !active ? (
             <Welcome onImport={() => setImporting(true)} onSample={() => accept(parseImport(sampleExport()))} />
           ) : screen === 'validate' ? (
             <Validation snapshot={active} />

@@ -2196,3 +2196,14 @@ tr.dim {
 .upgrade-table th.num {
   text-align: right;
 }
+
+/* Privacy page */
+.privacy {
+  max-width: 760px;
+}
+.privacy h2 {
+  margin-top: 20px;
+}
+.privacy ul {
+  padding-left: 20px;
+}
