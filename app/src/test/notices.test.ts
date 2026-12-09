@@ -10,7 +10,7 @@ const pkg = JSON.parse(readFileSync(new URL('app/package.json', root), 'utf8'))
 const NAMES: Record<string, string> = {
   react: 'React',
   'react-dom': 'React DOM',
-  '@fontsource-variable/cinzel': 'Cinzel',
+  '@fontsource/marcellus': 'Marcellus',
   '@fontsource-variable/inter': 'Inter',
 }
 

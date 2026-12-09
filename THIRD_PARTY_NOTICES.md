@@ -94,13 +94,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Cinzel (font)
+## Marcellus (font)
 
-Bundled into the website as web font files via `@fontsource-variable/cinzel`.
-https://github.com/NDISCOVER/Cinzel
+Bundled into the website as web font files via `@fontsource/marcellus`.
+https://fontsource.org/fonts/marcellus
 
 ```
-Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
+Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name "Marcellus"
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
