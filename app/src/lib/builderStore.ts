@@ -6,6 +6,8 @@ export interface BuilderState {
   current?: SavedSet
   baselines: Record<string, number>
   saved: { name: string; set: SavedSet }[]
+  /** Add what the game sheet showed beyond base stats and items. Off by default. */
+  includeSheetExtras?: boolean
 }
 
 const key = (characterKey: string) => `wim.builder.v1.${characterKey}`
@@ -14,7 +16,12 @@ export function loadBuilder(characterKey: string): BuilderState {
   try {
     const parsed = JSON.parse(localStorage.getItem(key(characterKey)) ?? 'null')
     if (parsed && typeof parsed === 'object') {
-      return { current: parsed.current, baselines: parsed.baselines ?? {}, saved: parsed.saved ?? [] }
+      return {
+        current: parsed.current,
+        baselines: parsed.baselines ?? {},
+        saved: parsed.saved ?? [],
+        includeSheetExtras: parsed.includeSheetExtras === true,
+      }
     }
   } catch {
     // Unreadable or blocked storage: start fresh.

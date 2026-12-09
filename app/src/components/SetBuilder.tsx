@@ -5,15 +5,24 @@ import {
   SET_SLOTS, statLines, toSaved, type GearSet,
 } from '../engine/sets'
 import { loadBuilder, saveBuilder, type BuilderState } from '../lib/builderStore'
-import { formatStat } from '../lib/format'
+import { CLASS_COLORS, formatStat } from '../lib/format'
 import { orderStatKeys, statLabel, statShort } from '../lib/stats'
 import { LOCATION_LABEL, type ItemInstance, type Snapshot } from '../lib/types'
 import { ItemIcon } from './ItemTile'
 import { ItemTooltip } from './ItemTooltip'
 
-const LEFT = ['head', 'neck', 'shoulder', 'back', 'chest', 'wrist']
-const RIGHT = ['hands', 'waist', 'legs', 'feet', 'finger1', 'finger2', 'trinket1', 'trinket2']
-const BOTTOM = ['mainHand', 'offHand', 'ranged']
+const LEFT = ['head', 'neck', 'shoulder', 'back', 'chest', 'wrist', 'mainHand', 'offHand']
+const RIGHT = ['hands', 'waist', 'legs', 'feet', 'finger1', 'finger2', 'trinket1', 'trinket2', 'ranged']
+
+// Stat panels under the paper doll, in reading order.
+const GROUPS: { title: string; stats: string[] }[] = [
+  { title: 'Primary', stats: ['health'] },
+  { title: 'Attributes', stats: ['strength', 'agility', 'stamina', 'intellect', 'spirit'] },
+  { title: 'Melee', stats: ['attackPower', 'hit', 'crit', 'expertise'] },
+  { title: 'Defense', stats: ['armor', 'defense', 'dodge', 'parry', 'block', 'blockValue'] },
+]
+const GROUPED = new Set(GROUPS.flatMap((g) => g.stats))
+const HEADLINE = ['health', 'armor', 'defense']
 const SLOT = new Map(SET_SLOTS.map((s) => [s.id, s]))
 
 const BASIS_NOTE = {
@@ -57,7 +66,12 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
     saveBuilder(characterKey, { ...stored, current: toSaved(set, byUid) })
   }, [characterKey, stored, set, byUid])
 
-  const lines = useMemo(() => statLines(set, snapshot), [set, snapshot])
+  const extras = stored.includeSheetExtras ?? false
+  const lines = useMemo(
+    () => statLines(set, snapshot, { includeSheetExtras: extras }),
+    [set, snapshot, extras],
+  )
+  const hasSheet = Object.keys(snapshot.sheet).length > 0
   const orderedLines = orderStatKeys(lines.map((l) => l.stat)).map((stat) => lines.find((l) => l.stat === stat)!)
   const results = checkBaselines(stored.baselines, lines)
   const usesTables = lines.some((l) => l.basis === 'table')
@@ -106,10 +120,10 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
     )
   }
 
-  const slotButton = (slotId: string, side: 'left' | 'right' | 'bottom') => {
+  const slotButton = (slotId: string, side: 'left' | 'right') => {
     const slot = SLOT.get(slotId)!
-    const item = set[slotId] ? byUid.get(set[slotId]!) : undefined
     const disabled = slotId === 'offHand' && blocked
+    const item = !disabled && set[slotId] ? byUid.get(set[slotId]!) : undefined
     const isChanged = set[slotId] !== worn[slotId]
     return (
       <button
@@ -117,22 +131,39 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
         className={`doll-slot ${side}${activeSlot === slotId ? ' on' : ''}`}
         onClick={() => setActiveSlot(slotId)}
         aria-pressed={activeSlot === slotId}
+        onMouseEnter={(e) => item && setHover({ item, anchor: e.currentTarget.getBoundingClientRect() })}
+        onMouseLeave={() => setHover(null)}
       >
-        <span className={`tile q${item && !disabled ? item.quality : 0}${item && !disabled ? '' : ' empty'}`}>
-          {item && !disabled ? <ItemIcon item={item} /> : null}
+        <span className={`tile q${item ? item.quality : 0}${item ? '' : ' empty'}`}>
+          {item ? <ItemIcon item={item} /> : null}
         </span>
         <span className="doll-text">
+          <span className={`doll-name${item ? ` q${item.quality}` : ''}`}>
+            {disabled ? 'Two-hander equipped' : (item?.name ?? `No ${slot.label.toLowerCase()}`)}
+          </span>
           <span className="doll-label">
             {slot.label}
             {isChanged && <span className="changed-dot" title="Differs from what you have equipped" />}
-          </span>
-          <span className={`doll-name${item && !disabled ? ` q${item.quality}` : ''}`}>
-            {disabled ? 'Two-hander equipped' : (item?.name ?? 'Empty')}
           </span>
         </span>
       </button>
     )
   }
+
+  const statRow = (line: (typeof lines)[number]) => (
+    <div key={line.stat} className="stat-row" title={BASIS_HELP[line.basis]}>
+      <span className="stat-name">
+        {statLabel(line.stat)}
+        {BASIS_TAG[line.basis] && <span className="muted small"> {BASIS_TAG[line.basis]}</span>}
+      </span>
+      <span className="stat-value">{show(line.value, line.unit)}</span>
+      <span className={`stat-delta ${line.delta > 0 ? 'gain' : line.delta < 0 ? 'loss' : ''}`}>
+        {line.delta === 0 ? '' : (line.delta > 0 ? '+' : '−') + show(Math.abs(line.delta), line.unit)}
+      </span>
+    </div>
+  )
+  const lineFor = (stat: string) => lines.find((l) => l.stat === stat)
+  const otherLines = orderedLines.filter((l) => !GROUPED.has(l.stat))
 
   return (
     <div className="builder">
@@ -168,23 +199,95 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
       {notice && <p className="result-line">{notice}</p>}
 
       <div className="builder-grid">
-        <section className="panel doll">
-          <header className="panel-head">
-            <h2>{snapshot.character.name}</h2>
-            <span className="muted">
-              {[snapshot.character.level && `Level ${snapshot.character.level}`, snapshot.character.className]
-                .filter(Boolean)
-                .join(' ')}
-            </span>
-          </header>
-          <div className="doll-columns">
+        <section className="panel sheet">
+          <div className="sheet-doll">
             <div className="doll-column">{LEFT.map((id) => slotButton(id, 'left'))}</div>
+            <div className="sheet-center">
+              <div className="sheet-name" style={{ color: CLASS_COLORS[snapshot.character.class ?? ''] }}>
+                {snapshot.character.name}
+              </div>
+              <div className="muted">
+                {[snapshot.character.level, snapshot.character.raceName, snapshot.character.className]
+                  .filter(Boolean)
+                  .join(' ')}
+              </div>
+              <div className="headline">
+                {HEADLINE.map((stat) => {
+                  const line = lineFor(stat)
+                  if (!line) return null
+                  return (
+                    <div key={stat} className="headline-stat">
+                      <span className="headline-value">{show(line.value, line.unit)}</span>
+                      <span className="headline-label">{statLabel(stat)}</span>
+                      {line.delta !== 0 && (
+                        <span className={line.delta > 0 ? 'gain small' : 'loss small'}>
+                          {(line.delta > 0 ? '+' : '−') + show(Math.abs(line.delta), line.unit)}
+                        </span>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+              {results.length > 0 && (
+                <div className={results.every((r) => r.met) ? 'verdict met' : 'verdict'}>
+                  {results.every((r) => r.met)
+                    ? 'All baselines met'
+                    : `${results.filter((r) => !r.met).length} baseline${results.filter((r) => !r.met).length === 1 ? '' : 's'} short`}
+                </div>
+              )}
+            </div>
             <div className="doll-column">{RIGHT.map((id) => slotButton(id, 'right'))}</div>
           </div>
-          <div className="doll-bottom">{BOTTOM.map((id) => slotButton(id, 'bottom'))}</div>
+
+          <div className="stat-groups">
+            {GROUPS.map((group, index) => {
+              const rows = group.stats.map(lineFor).filter((l) => l !== undefined)
+              const extra = index === 0 ? otherLines : []
+              return (
+                <div key={group.title} className="stat-group">
+                  <h3>{group.title}</h3>
+                  {rows.length === 0 && extra.length === 0 && <div className="muted small">Not available yet</div>}
+                  {rows.map(statRow)}
+                  {extra.length > 0 && rows.length > 0 && <h3>Other</h3>}
+                  {extra.map(statRow)}
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="sheet-foot">
+            {usesTables && hasSheet && (
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  checked={extras}
+                  onChange={(e) => setStored({ ...stored, includeSheetExtras: e.target.checked })}
+                />
+                Add talents and buffs seen in game at export
+              </label>
+            )}
+            <p className="muted small">
+              {usesTables ? (
+                <>
+                  Totals are level 60 base stats for your class and race plus item stats, with base stat tables
+                  from <a href="https://github.com/wowsims/forever">WoWSims Forever</a>. Talents and buffs are
+                  left out unless you tick the box, which adds whatever the game's own sheet showed beyond base
+                  and items when you exported.
+                </>
+              ) : (
+                <>
+                  Hit, expertise, parry, block and Defense are worked out from items with the game's own
+                  conversion rates, which are the same at every level. Attributes, health, armor, crit and dodge
+                  depend on a per-level base that only the game knows, so rows marked from sheet start from your
+                  character's own numbers at export and move with the gear you swap.
+                </>
+              )}
+            </p>
+          </div>
         </section>
 
-        <section className="panel picker">
+        <div className="builder-side">
+          <section className="panel picker">
           <header className="panel-head">
             <h2>{SLOT.get(activeSlot)!.label}</h2>
             <label className="sort-label">
@@ -253,7 +356,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
           )}
         </section>
 
-        <div className="builder-side">
+
           <section className="panel">
             <header className="panel-head">
               <h2>Baselines</h2>
@@ -324,49 +427,6 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
             )}
           </section>
 
-          <section className="panel">
-            <header className="panel-head">
-              <h2>Set totals</h2>
-              <span className="muted">change vs equipped</span>
-            </header>
-            <table className="totals">
-              <tbody>
-                {orderedLines.map((line) => (
-                  <tr key={line.stat}>
-                    <td title={BASIS_HELP[line.basis]}>
-                      {statLabel(line.stat)}
-                      {BASIS_TAG[line.basis] && <span className="muted small"> {BASIS_TAG[line.basis]}</span>}
-                    </td>
-                    <td className="num">
-                      {show(line.value, line.unit)}
-                      {line.unit === '%' && line.gear > 0 && (
-                        <span className="muted small"> ({formatStat(line.gear)} rating)</span>
-                      )}
-                    </td>
-                    <td className={`num ${line.delta > 0 ? 'gain' : line.delta < 0 ? 'loss' : 'muted'}`}>
-                      {line.delta === 0 ? '' : (line.delta > 0 ? '+' : '−') + show(Math.abs(line.delta), line.unit)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="muted small">
-              {usesTables ? (
-                <>
-                  Totals are level 60 base stats for your class and race plus item stats, using base stat tables
-                  from <a href="https://github.com/wowsims/forever">WoWSims Forever</a>. Talents, buffs and racial
-                  abilities are not modelled, except where the game's own sheet showed a difference at export.
-                </>
-              ) : (
-                <>
-                  Hit, expertise, parry, block and Defense are worked out from items with the game's own
-                  conversion rates, which are the same at every level. Attributes, health, armor, crit and dodge
-                  depend on a per-level base that only the game knows, so rows marked from sheet start from your
-                  character's own numbers at export and move with the gear you swap.
-                </>
-              )}
-            </p>
-          </section>
         </div>
       </div>
 
