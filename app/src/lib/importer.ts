@@ -1,4 +1,4 @@
-import { fromEnchant, fromGameStats, fromTooltip, slotFor, tooltipOnly } from './stats'
+import { enchantStats as readEnchant, fromGameStats, fromTooltip, slotFor, tooltipOnly } from './stats'
 import type { AuraInfo, ItemInstance, Location, Snapshot, StatSource, TalentPoint } from './types'
 
 const PREFIX = 'WIM1:'
@@ -158,7 +158,7 @@ function toItems(list: unknown, location: Location): ItemInstance[] {
     } else {
       stats = { ...tooltipOnly(tip), ...stats }
     }
-    const enchantStats = fromEnchant(tip)
+    const enchantStats = readEnchant(row.link, tip)
     out.push({
       uid: `${location}:${row.bag ?? 'e'}:${row.slot ?? out.length}`,
       itemId: row.id,
