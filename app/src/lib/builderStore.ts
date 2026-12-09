@@ -14,6 +14,8 @@ export interface BuilderState {
   buffs?: boolean
   /** Spell ids of buffs switched off one by one. */
   disabledAuras?: number[]
+  /** A talent build made in the planner, as a WoWSims talent string. Absent: use the exported talents. */
+  plannedTalents?: string
 }
 
 const key = (characterKey: string) => `wim.builder.v1.${characterKey}`
@@ -30,6 +32,7 @@ export function loadBuilder(characterKey: string): BuilderState {
         talents: parsed.talents !== false,
         buffs: parsed.buffs !== false,
         disabledAuras: Array.isArray(parsed.disabledAuras) ? parsed.disabledAuras : [],
+        plannedTalents: typeof parsed.plannedTalents === 'string' ? parsed.plannedTalents : undefined,
       }
     }
   } catch {

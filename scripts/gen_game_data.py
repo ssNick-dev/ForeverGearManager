@@ -345,7 +345,7 @@ def build_auras(spells):
     return out
 
 
-def build_talents(spells, curves):
+def build_talents(spells, curves, icons):
     out = {}
     trees_dir = os.path.join(SRC, 'ui/sim/talents/trees')
     for file in sorted(os.listdir(trees_dir)):
@@ -359,6 +359,11 @@ def build_talents(spells, curves):
             for t in tree['talents']:
                 row = {'n': t['fancyName'], 'r': t['location']['rowIdx'], 'c': t['location']['colIdx'],
                        'm': t['maxPoints'], 'id': t['spellId']}
+                if t.get('prereqLocation'):
+                    # The talent that must be at full rank first, as [row, column].
+                    row['p'] = [t['prereqLocation']['rowIdx'], t['prereqLocation']['colIdx']]
+                if t['spellId'] in icons:
+                    row['i'] = icons[t['spellId']]
                 if t.get('definitionId'):
                     # TraitDefinition id: what the game's C_Traits calls report for the talent.
                     row['d'] = t['definitionId']
@@ -514,7 +519,7 @@ def main():
     write('app/public/itemdb.json', {'source': 'wowsims/forever@' + commit, 'items': items})
     write('app/src/data/enchants.json', build_enchants(db))
     spells, curves = parse_spells(os.path.join(SRC, 'sim/core/spelldata/spells_auto_gen.go'))
-    write('app/src/data/talents.json', build_talents(spells, curves))
+    write('app/src/data/talents.json', build_talents(spells, curves, {s['id']: s['icon'] for s in db.get('spellIcons', []) if s.get('icon')}))
     write('app/src/data/auras.json', build_auras(spells))
     write('app/src/data/classRules.json', build_class_rules())
     write('app/src/data/weights.json', {'source': 'wowsims/forever@' + commit, 'classes': build_weights()})

@@ -5,6 +5,7 @@ import { ImportDialog } from './components/ImportDialog'
 import { Privacy } from './components/Privacy'
 import { Inventory } from './components/Inventory'
 import { SetBuilder } from './components/SetBuilder'
+import { Talents } from './components/Talents'
 import { Upgrades } from './components/Upgrades'
 import { Validation } from './components/Validation'
 import { deleteCharacter, groupByCharacter, loadSnapshots, saveSnapshots } from './lib/db'
@@ -13,11 +14,12 @@ import { parseImport } from './lib/importer'
 import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
-type Screen = 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check' | 'privacy'
+type Screen = 'inventory' | 'builder' | 'talents' | 'upgrades' | 'validate' | 'check' | 'privacy'
 
-const SCREENS: { id: Screen; label: string; icon: 'inventory' | 'builder' | 'upgrades' | 'validate' | 'check'; blurb: string }[] = [
+const SCREENS: { id: Screen; label: string; icon: 'inventory' | 'builder' | 'talents' | 'upgrades' | 'validate' | 'check'; blurb: string }[] = [
   { id: 'inventory', label: 'Inventory', icon: 'inventory', blurb: 'All the gear this character owns, worn or stored.' },
   { id: 'builder', label: 'Set builder', icon: 'builder', blurb: 'Swap gear slot by slot and see the character sheet change.' },
+  { id: 'talents', label: 'Talents', icon: 'talents', blurb: 'Plan a talent build and see it change the character sheet.' },
   { id: 'upgrades', label: 'Upgrades', icon: 'upgrades', blurb: 'Better items for each slot, ranked by your stat weights.' },
   { id: 'validate', label: 'Validation', icon: 'validate', blurb: "The app's numbers checked against the game's own." },
   { id: 'check', label: 'Addon check', icon: 'check', blurb: 'What the export addon could read from the game.' },
@@ -218,6 +220,8 @@ export default function App() {
             <Upgrades key={active.uid} snapshot={active} />
           ) : screen === 'check' ? (
             <AddonCheck snapshot={active} />
+          ) : screen === 'talents' ? (
+            <Talents key={active.uid} snapshot={active} />
           ) : screen === 'builder' ? (
             <SetBuilder key={active.uid} snapshot={active} />
           ) : (
