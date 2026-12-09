@@ -1376,3 +1376,11 @@ table {
 .stat-group {
   padding: 14px 14px 4px;
 }
+
+/* Validation */
+.plain th.num,
+.plain td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

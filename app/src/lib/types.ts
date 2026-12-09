@@ -28,6 +28,8 @@ export interface ItemInstance {
   count: number
   location: Location
   stats: Record<string, number>
+  /** What the item's enchant adds, from the tooltip. Not part of stats. */
+  enchantStats?: Record<string, number>
   statSource: StatSource
   tip?: string[]
 }

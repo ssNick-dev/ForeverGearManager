@@ -78,8 +78,8 @@ describe('sets', () => {
     expect(line(lines, 'dodge').value).toBe(9.66)
     expect(line(lines, 'parry').value).toBe(6.16)
     expect(line(lines, 'block').value).toBe(6.16)
-    // 40 on the shield plus 228 Strength at 1 per 20, rounded down.
-    expect(line(lines, 'blockValue').value).toBe(51)
+    // 40 on the shield plus 228 Strength at 1 per 20 less 1, rounded down.
+    expect(line(lines, 'blockValue').value).toBe(50)
   })
 
   it('shows the change against the equipped set, including derived stats', () => {
@@ -139,22 +139,28 @@ describe('sets', () => {
     expect(lines.find((l) => l.stat === 'health')).toBeUndefined()
   })
 
-  it('matches the game and an independent calculator for a real level 60 export', () => {
-    // Night Elf Warrior exported from the live game on build 71346. Expected
-    // values are what sixtyupgrades.com shows for the same character and gear.
+  it('works out unbuffed, talentless level 60 totals for a real export, enchants included', () => {
+    // Night Elf Warrior exported from the live game on build 71346. Every
+    // value below is reconciled with the in-game sheet in validate.test.ts.
+    // sixtyupgrades.com shows 257 / 108 / 283 for the first three because its
+    // import drops enchants (All Stats +3, Agility +3, 25 Stamina, 120 Armor).
     const [snapshot] = parseImport(readFileSync(new URL('./fixtures/nightelf-warrior-60.txt', import.meta.url), 'utf8'))
     const lines = statLines(equippedSet(snapshot), snapshot)
     const value = (stat: string) => line(lines, stat).value
-    expect(value('strength')).toBe(257)
-    expect(value('agility')).toBe(108)
-    expect(value('stamina')).toBe(283)
-    expect(value('health')).toBe(5654)
-    expect(value('attackPower')).toBe(774)
-    expect(value('armor')).toBe(6077)
+    expect(value('strength')).toBe(260)
+    expect(value('agility')).toBe(114)
+    expect(value('stamina')).toBe(308)
+    expect(value('intellect')).toBe(33)
+    expect(value('spirit')).toBe(55)
+    expect(value('health')).toBe(1689 + 20 + 288 * 15)
+    expect(value('attackPower')).toBe(160 + 520 + 100)
+    expect(value('armor')).toBe(5981 + 228)
     expect(value('defense')).toBe(314)
     expect(value('hit')).toBe(7.5)
+    expect(value('crit')).toBe(8.7)
     expect(value('block')).toBe(6.76)
-    expect(value('dodge')).toBe(6.96)
+    expect(value('dodge')).toBe(7.26)
+    expect(value('blockValue')).toBe(50)
     // Base attributes agree with what the game itself reports with gear off.
     const base = snapshot.sheet.base as Record<string, number>
     expect(base).toEqual({ strength: 117, agility: 85, stamina: 109, intellect: 30, spirit: 45 })
