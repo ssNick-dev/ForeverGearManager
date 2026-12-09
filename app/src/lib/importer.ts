@@ -1,4 +1,4 @@
-import { fromGameStats, fromTooltip, slotFor, tooltipOnly } from './stats'
+import { fromEnchant, fromGameStats, fromTooltip, slotFor, tooltipOnly } from './stats'
 import type { ItemInstance, Location, Snapshot, StatSource } from './types'
 
 const PREFIX = 'WIM1:'
@@ -122,6 +122,7 @@ function toItems(list: unknown, location: Location): ItemInstance[] {
     } else {
       stats = { ...tooltipOnly(tip), ...stats }
     }
+    const enchantStats = fromEnchant(tip)
     out.push({
       uid: `${location}:${row.bag ?? 'e'}:${row.slot ?? out.length}`,
       itemId: row.id,
@@ -138,6 +139,7 @@ function toItems(list: unknown, location: Location): ItemInstance[] {
       count: row.count ?? 1,
       location,
       stats,
+      ...(Object.keys(enchantStats).length > 0 ? { enchantStats } : {}),
       statSource,
       tip,
     })

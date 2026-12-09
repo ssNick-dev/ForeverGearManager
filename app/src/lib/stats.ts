@@ -85,7 +85,7 @@ const TOOLTIP_PATTERNS: [RegExp, string][] = [
   [/Increases your chance to parry an attack by ([\d.]+)%/i, 'parry'],
   [/Increases your chance to block attacks with a shield by ([\d.]+)%/i, 'block'],
   [/Increases the block value of your shield by (\d+)/i, 'blockValue'],
-  [/Improves your chance to get a critical strike by ([\d.]+)%/i, 'crit'],
+  [/Improves your chance to get a critical strike (?:with melee and ranged attacks )?by ([\d.]+)%/i, 'crit'],
   [/\+(\d+) Attack Power/i, 'attackPower'],
 ]
 
@@ -95,6 +95,7 @@ export function fromTooltip(lines: string[] | undefined): Record<string, number>
   if (!lines) return out
   for (const line of lines) {
     if (/^\s*(\(\d+\)\s*)?Set:/i.test(line)) continue
+    if (/^Enchanted:/i.test(line)) continue
     // A tab separates the left and right halves of a tooltip row.
     for (const part of line.split('\t')) {
       const text = part.replace(/^Equip:\s*/i, '').replace(/\.$/, '').trim()
@@ -118,6 +119,44 @@ export function fromTooltip(lines: string[] | undefined): Record<string, number>
 export function tooltipOnly(lines: string[] | undefined): Record<string, number> {
   const { blockValue } = fromTooltip(lines)
   return blockValue ? { blockValue } : {}
+}
+
+// Enchant names the game shows as "Enchanted: Stamina +5 and Armor +40".
+// Names are as on build 71346; cross-checked against the WoWSims Forever
+// enchant table (assets/database/db.json, commit b228273) by effect id.
+const ENCHANT_NAMES: Record<string, string[]> = {
+  'all stats': ['strength', 'agility', 'stamina', 'intellect', 'spirit'],
+  stamina: ['stamina'],
+  strength: ['strength'],
+  agility: ['agility'],
+  intellect: ['intellect'],
+  spirit: ['spirit'],
+  armor: ['armor'],
+  'attack power': ['attackPower'],
+  defense: ['defense'],
+  'block value': ['blockValue'],
+  block: ['blockValue'],
+  health: ['health'],
+}
+
+/**
+ * Stats an enchant adds, read from the tooltip's "Enchanted:" line. The
+ * game's item-stats call leaves enchants out, and the character sheet counts
+ * them. Proc enchants (Crusader, Thorium Spike) add no stats.
+ */
+export function fromEnchant(lines: string[] | undefined): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const line of lines ?? []) {
+    const match = line.match(/^Enchanted:\s*(.+)$/i)
+    if (!match) continue
+    for (const part of match[1].split(/\s+and\s+|,\s*/i)) {
+      const m = part.trim().match(/^\+?(\d+)\s+(.+)$/) ?? part.trim().match(/^(.+?)\s+\+(\d+)$/)
+      if (!m) continue
+      const [amount, name] = /^\d/.test(m[1]) ? [Number(m[1]), m[2]] : [Number(m[2]), m[1]]
+      for (const key of ENCHANT_NAMES[name.toLowerCase().trim()] ?? []) out[key] = (out[key] ?? 0) + amount
+    }
+  }
+  return out
 }
 
 export function statLabel(key: string): string {

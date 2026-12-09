@@ -2,6 +2,7 @@ import {
   CLASS_BASE, CONVERSIONS, dodgePerAgility, PRIMARIES, racialBonuses, raceOffsets, RATING_PER, TABLE_LEVEL,
 } from './baseStats'
 import { RULES } from './rules'
+import { fromEnchant } from '../lib/stats'
 import type { ItemInstance, Snapshot } from '../lib/types'
 
 export interface SetSlot {
@@ -85,16 +86,23 @@ export function offHandBlocked(set: GearSet, byUid: Map<string, ItemInstance>): 
   return main?.slot === 'Two-Hand'
 }
 
+/** Enchant stats, worked out from the tooltip for snapshots imported before they were stored. */
+export function enchantStatsOf(item: ItemInstance): Record<string, number> {
+  return item.enchantStats ?? fromEnchant(item.tip)
+}
+
 export function gearTotals(set: GearSet, byUid: Map<string, ItemInstance>): Record<string, number> {
   const totals: Record<string, number> = {}
   for (const [slotId, uid] of Object.entries(set)) {
     if (slotId === 'offHand' && offHandBlocked(set, byUid)) continue
     const item = uid ? byUid.get(uid) : undefined
     if (!item) continue
-    for (const [stat, value] of Object.entries(item.stats)) {
-      // Weapon damage per second does not add up across weapons.
-      if (stat === 'dps') continue
-      totals[stat] = round((totals[stat] ?? 0) + value)
+    for (const source of [item.stats, enchantStatsOf(item)]) {
+      for (const [stat, value] of Object.entries(source)) {
+        // Weapon damage per second does not add up across weapons.
+        if (stat === 'dps') continue
+        totals[stat] = round((totals[stat] ?? 0) + value)
+      }
     }
   }
   return totals
@@ -210,9 +218,18 @@ function tableTotals(
   if (row.canParry) put('parry', CONVERSIONS.baseParry + g('parry') / RATING_PER.parry + fromDefense + b('parry'), '%')
   if (row.canBlock && shield) {
     put('block', CONVERSIONS.baseBlock + g('block') / RATING_PER.block + fromDefense + b('block'), '%')
-    put('blockValue', Math.floor(g('blockValue') + strength * CONVERSIONS.blockValuePerStrength) + b('blockValue'))
+    put('blockValue', blockValue(g('blockValue'), strength) + b('blockValue'))
   }
   return out
+}
+
+/**
+ * Block value: 1 per 20 Strength less 1, plus the shield and gear, rounded
+ * down. WoWSims Forever unit.go BlockDamageReduction (their evidence EV-0045);
+ * matches the live sheet (303 Strength, 38 shield: 52).
+ */
+export function blockValue(gearBlockValue: number, strength: number): number {
+  return Math.floor(Math.max(0, strength * CONVERSIONS.blockValuePerStrength - 1) + gearBlockValue)
 }
 
 /** Stats the sheet can correct. Attributes first: the rest derive from them. */
