@@ -5,6 +5,7 @@ import {
   assign, candidates, checkBaselines, equippedSet, fromSaved, itemsByUid, offHandBlocked,
   SET_SLOTS, statLines, toSaved, type GearSet,
 } from '../engine/sets'
+import { withPlannedBuffs } from '../engine/buffPlan'
 import { withPlannedTalents } from '../engine/talentPlan'
 import { loadBuilder, saveBuilder, type BuilderState } from '../lib/builderStore'
 import { formatStat } from '../lib/format'
@@ -99,9 +100,12 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
 
   const extras = stored.includeSheetExtras ?? false
   // A build made on the Talents screen replaces the exported talents.
-  const planned = useMemo(() => withPlannedTalents(snapshot, stored.plannedTalents), [snapshot, stored.plannedTalents])
-  const isPlan = planned !== snapshot
-  const exported = planned.talents !== undefined || snapshot.auras !== undefined
+  const withTalents = useMemo(() => withPlannedTalents(snapshot, stored.plannedTalents), [snapshot, stored.plannedTalents])
+  const isPlan = withTalents !== snapshot
+  // Buffs chosen on the Buffs screen replace the ones that were up at export.
+  const planned = useMemo(() => withPlannedBuffs(withTalents, stored.plannedBuffs), [withTalents, stored.plannedBuffs])
+  const buffsChosen = planned !== withTalents
+  const exported = planned.talents !== undefined || planned.auras !== undefined
   const useTalents = stored.talents !== false
   const useBuffs = stored.buffs !== false
   const disabledAuras = useMemo(() => stored.disabledAuras ?? [], [stored.disabledAuras])
@@ -124,7 +128,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
       shield: offHand?.slot === 'Shield' && mainHand?.slot !== 'Two-Hand',
     })
   }, [set, byUid, snapshot, planned])
-  const auras = useMemo(() => resolveAuras(snapshot.auras), [snapshot])
+  const auras = useMemo(() => resolveAuras(planned.auras), [planned])
   const countedTalents = talents.filter((t) => t.effects.length > 0)
   const toggleAura = (id: number) =>
     setStored({
@@ -385,7 +389,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                       disabled={auras.length === 0}
                       onChange={(e) => setStored({ ...stored, buffs: e.target.checked })}
                     />
-                    Buffs at export <span className="muted">{auras.length === 0 ? 'none' : auras.length}</span>
+                    {buffsChosen ? 'Chosen buffs' : 'Buffs at export'} <span className="muted">{auras.length === 0 ? 'none' : auras.length}</span>
                   </label>
                   {auras.length > 0 && (
                     <ul className={useBuffs ? 'extras-list' : 'extras-list off'}>

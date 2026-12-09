@@ -333,7 +333,7 @@ def build_auras(spells):
     for spell_id, spell in spells.items():
         effects = []
         for e in spell['effects']:
-            if e['type'] not in ('E_APPLY_AURA', 'E_APPLY_AREA_AURA_PARTY') or not e['aura']:
+            if e['type'] not in ('E_APPLY_AURA', 'E_APPLY_AREA_AURA_PARTY', 'E_APPLY_AREA_AURA_RAID') or not e['aura']:
                 continue
             kind = effect_kind(e['aura'], e['misc'], e['misc2'])
             if not kind or not e['value']:
@@ -391,6 +391,103 @@ def build_talents(spells, curves, icons):
             class_out.append({'name': tree['name'], 'talents': talents})
         out[file[:-5].upper()] = class_out
     return out
+
+
+# --------------------------------------------------------------------------
+# Buffs and consumables the player can pick
+# --------------------------------------------------------------------------
+
+BUFF_INPUT_RE = re.compile(r"export const (\w+) = (?:\{\s*\.\.\.)?make(\w+?)(Raid|Party|Individual)BuffInput\(\{(.*?)\n\t?\}\)", re.S)
+CONSUMABLE_GROUPS = [(2, 'flask', 'Flasks'), (11, 'elixir', 'Elixirs'), (3, 'food', 'Food and drink'),
+                     (4, 'scroll', 'Scrolls'), (7, 'other', 'Other consumables'), (None, 'other', 'Other consumables')]
+# Consumable stat columns that go straight onto the sheet the way a buff does.
+CONSUMABLE_FX = {0: ('stat', 'strength'), 1: ('stat', 'agility'), 2: ('stat', 'stamina'), 3: ('stat', 'intellect'),
+                 13: ('stat', 'spirit'), 14: ('flat', 'attackPower'), 22: ('flat', 'defense'), 29: ('flat', 'health')}
+
+
+def build_buffs(db, spells, auras):
+    """The buffs WoWSims lets a player pick and the consumables in its database,
+    each tied to the spell whose effects auras.json holds. Returns the catalogue
+    and adds to `auras` the consumables whose own spell does not state the stats
+    (food: eating triggers the buff), using the amounts in the database."""
+    icons = {s['id']: s['icon'] for s in db.get('spellIcons', []) if s.get('icon')}
+    item_icons = {s['id']: s['icon'] for s in db.get('itemIcons', []) if s.get('icon')}
+    by_name_rank = {}
+    for spell_id, spell in spells.items():
+        by_name_rank.setdefault((spell['name'], spell['rank']), spell_id)
+
+    def aura_of(spell_id):
+        """A totem's spell summons the totem; the aura is the spell of the same rank without 'Totem'."""
+        if str(spell_id) in auras:
+            return spell_id
+        spell = spells.get(spell_id)
+        if spell and spell['name'].endswith(' Totem'):
+            other = by_name_rank.get((spell['name'][:-6], spell['rank']))
+            if other and str(other) in auras:
+                return other
+        return None
+
+    scopes = {'Raid': [], 'Party': [], 'Individual': []}
+    seen = set()
+    base = os.path.join(SRC, 'ui/features/settings/model')
+    for file in ('buffs_debuffs_auto_gen.ts', 'buffs_debuffs.ts'):
+        text = open(os.path.join(base, file), encoding='utf-8').read()
+        for const, _kind, scope, body in BUFF_INPUT_RE.findall(text):
+            if 'showWhen' in body:
+                # Shown only for some specs or for saved settings (Darkspear is not in the game).
+                continue
+            label = re.search(r"\n\t+label: '([^']*)'", body)
+            field = re.search(r"fieldName: '(\w+)'", body)
+            improved = set(re.findall(r"impId: ActionId\.fromSpellId\((\d+)\)", body))
+            ranked = re.findall(r"fromSpellId\((\d+)\), label: '([^']*)'", body)
+            picks = ranked or [(i, label.group(1) if label else re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', const))
+                               for i in re.findall(r"actionId: ActionId\.fromSpellId\((\d+)\)", body) if i not in improved]
+            for spell_id, name in picks:
+                target = aura_of(int(spell_id))
+                if target is None or target in seen:
+                    continue
+                seen.add(target)
+                row = {'id': target, 'n': name}
+                if int(spell_id) in icons:
+                    row['i'] = icons[int(spell_id)]
+                if len(ranked) > 1 and field:
+                    # Ranks of one buff: only one can be up.
+                    row['x'] = field.group(1)
+                scopes[scope].append(row)
+
+    groups = [
+        {'id': 'raid', 'label': 'Raid buffs', 'items': scopes['Raid'] + scopes['Individual']},
+        {'id': 'party', 'label': 'Party buffs', 'items': scopes['Party']},
+    ]
+    consumable_groups = {}
+    for item in sorted(db['consumables'], key=lambda c: (-c.get('lvl', 0), c['name'])):
+        kind = next((g for g in CONSUMABLE_GROUPS if g[0] == item.get('type')), None)
+        buff_ids = [e['buffId'] for e in item.get('itemEffects', []) if 'buffId' in e]
+        if not kind or len(buff_ids) != 1:
+            continue
+        buff = buff_ids[0]
+        if str(buff) not in auras:
+            fx = [[CONSUMABLE_FX[i][0], CONSUMABLE_FX[i][1], float(v)]
+                  for i, v in enumerate(item.get('stats', [])) if v and i in CONSUMABLE_FX]
+            if not fx:
+                continue
+            auras[str(buff)] = [item['name'], fx]
+        row = {'id': buff, 'n': item['name'], 'item': item['id']}
+        if item.get('lvl'):
+            row['l'] = item['lvl']
+        if item['id'] in item_icons:
+            row['i'] = item_icons[item['id']]
+        group = consumable_groups.setdefault(kind[1], {'id': kind[1], 'label': kind[2], 'items': []})
+        # Different foods can give the same buff; list each, they resolve to one spell.
+        group['items'].append(row)
+    for _, key, _label in CONSUMABLE_GROUPS:
+        if key in consumable_groups:
+            group = consumable_groups.pop(key)
+            if key in ('flask', 'food'):
+                # WoWSims' ConsumesSpec holds one flask and one food.
+                group['single'] = True
+            groups.append(group)
+    return [g for g in groups if g['items']]
 
 
 # --------------------------------------------------------------------------
@@ -520,7 +617,10 @@ def main():
     write('app/src/data/enchants.json', build_enchants(db))
     spells, curves = parse_spells(os.path.join(SRC, 'sim/core/spelldata/spells_auto_gen.go'))
     write('app/src/data/talents.json', build_talents(spells, curves, {s['id']: s['icon'] for s in db.get('spellIcons', []) if s.get('icon')}))
-    write('app/src/data/auras.json', build_auras(spells))
+    auras = build_auras(spells)
+    buffs = build_buffs(db, spells, auras)
+    write('app/src/data/auras.json', auras)
+    write('app/src/data/buffs.json', {'source': 'wowsims/forever@' + commit, 'groups': buffs})
     write('app/src/data/classRules.json', build_class_rules())
     write('app/src/data/weights.json', {'source': 'wowsims/forever@' + commit, 'classes': build_weights()})
     print('%d items, %d spells read' % (len(items), len(spells)))

@@ -1,0 +1,95 @@
+// Buffs and consumables the player chooses, in place of whatever happened to
+// be up when the character was exported. The catalogue (data/buffs.json) is
+// generated from WoWSims Forever: its raid, party and individual buff inputs
+// and its consumables database. Amounts are the spell effects in
+// data/auras.json; nothing here states a number of its own.
+
+import auraData from "../data/auras.json";
+import buffData from "../data/buffs.json";
+import type { AuraInfo, Snapshot } from "../lib/types";
+
+export interface BuffChoice {
+  /** Spell id of the buff; the key into the aura effects. */
+  id: number;
+  n: string;
+  /** Icon name. */
+  i?: string;
+  /** Buffs sharing this key are ranks of one buff: only one can be up. */
+  x?: string;
+  /** Item id, for a consumable. */
+  item?: number;
+  /** Level needed to use the consumable. */
+  l?: number;
+}
+
+export interface BuffGroup {
+  id: string;
+  label: string;
+  /** Only one of the group can be up (one flask, one food). */
+  single?: boolean;
+  items: BuffChoice[];
+}
+
+const GROUPS = (buffData as unknown as { groups: BuffGroup[] }).groups;
+const AURA_NAMES = auraData as unknown as Record<string, [string, unknown]>;
+
+export function buffGroups(): BuffGroup[] {
+  return GROUPS;
+}
+
+/** The buffs that were up at export, as a starting plan. */
+export function exportedBuffIds(snapshot: Snapshot): number[] {
+  return (snapshot.auras ?? []).flatMap((a) =>
+    a.id !== undefined ? [a.id] : [],
+  );
+}
+
+/** Buffs in the plan that the catalogue does not list: world buffs and others seen on the character. */
+export function uncatalogued(plan: readonly number[]): number[] {
+  const known = new Set(GROUPS.flatMap((g) => g.items.map((i) => i.id)));
+  return plan.filter((id) => !known.has(id));
+}
+
+/** Switches one buff on or off, dropping what cannot be up beside it. */
+export function toggleBuff(
+  plan: readonly number[],
+  group: BuffGroup,
+  choice: BuffChoice,
+): number[] {
+  if (plan.includes(choice.id)) return plan.filter((id) => id !== choice.id);
+  const rivals = new Set(
+    group.items
+      .filter(
+        (other) =>
+          group.single || (choice.x !== undefined && other.x === choice.x),
+      )
+      .map((other) => other.id),
+  );
+  return [...plan.filter((id) => !rivals.has(id)), choice.id];
+}
+
+export function buffName(id: number, snapshot?: Snapshot): string {
+  const fromExport = snapshot?.auras?.find((a) => a.id === id)?.name;
+  if (fromExport) return fromExport;
+  for (const group of GROUPS) {
+    const found = group.items.find((i) => i.id === id);
+    if (found) return found.n;
+  }
+  return AURA_NAMES[String(id)]?.[0] ?? `Spell ${id}`;
+}
+
+/**
+ * The snapshot with its buffs replaced by the chosen ones. Without a plan
+ * the snapshot comes back as it is.
+ */
+export function withPlannedBuffs(
+  snapshot: Snapshot,
+  plan: readonly number[] | undefined,
+): Snapshot {
+  if (plan === undefined) return snapshot;
+  const auras: AuraInfo[] = plan.map((id) => ({
+    id,
+    name: buffName(id, snapshot),
+  }));
+  return { ...snapshot, auras };
+}

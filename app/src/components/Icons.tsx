@@ -1,10 +1,11 @@
 // Small line icons for the side tabs. Drawn here so no icon set is needed.
-type IconName = 'inventory' | 'builder' | 'talents' | 'upgrades' | 'optimizer' | 'check' | 'validate' | 'import' | 'trash'
+type IconName = 'inventory' | 'builder' | 'talents' | 'buffs' | 'upgrades' | 'optimizer' | 'check' | 'validate' | 'import' | 'trash'
 
 const PATHS: Record<IconName, string> = {
   inventory: 'M4 7h16v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7Zm0 0 2-3h12l2 3M9 11h6',
   builder: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Zm0 5v8m-3-4h6',
   talents: 'M12 4v5m0 0-6 4v3m6-7 6 4v3M12 9v11M4 18h4M16 18h4M10 4h4',
+  buffs: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8',
   upgrades: 'M12 19V6m0 0-5 5m5-5 5 5M5 21h14',
   optimizer: 'M4 18l5-6 4 3 7-9M15 6h5v5',
   check: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-4 9 3 3 5-6',
