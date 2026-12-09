@@ -21,6 +21,8 @@ interface TalentDef {
   c: number
   m: number
   id: number
+  /** TraitDefinition id. */
+  d?: number
   fx?: TalentEffect[]
   /** Item class (2 weapon, 4 armor) and subclass bit mask the talent needs equipped. */
   eq?: [number, number]
@@ -131,21 +133,40 @@ export function hasTalentData(classToken: string | undefined): boolean {
   return !!classToken && classToken in TREES
 }
 
+/** Finds an exported talent in the trees: its tree's index and its definition. */
+function locate(trees: TreeDef[] | undefined, t: TalentPoint): { tree?: TreeDef; index: number; def?: TalentDef } {
+  if (t.def !== undefined) {
+    for (const [index, tree] of (trees ?? []).entries()) {
+      const def = tree.talents.find((d) => d.d === t.def)
+      if (def) return { tree, index, def }
+    }
+  }
+  const index = (trees ?? []).findIndex((x) => x.name === t.tabName)
+  const at = index >= 0 ? index : t.tab - 1
+  const tree = trees?.[at]
+  const byPlace = tree?.talents.find((d) => t.tier !== undefined && t.column !== undefined && d.r === t.tier - 1 && d.c === t.column - 1)
+  if (byPlace && (byPlace.n === t.name || !tree?.talents.some((d) => d.n === t.name))) return { tree, index: at, def: byPlace }
+  const byName = tree?.talents.find((d) => d.n === t.name)
+  if (byName) return { tree, index: at, def: byName }
+  for (const [i, other] of (trees ?? []).entries()) {
+    const def = other.talents.find((d) => d.n === t.name)
+    if (def) return { tree: other, index: i, def }
+  }
+  return { tree, index: at }
+}
+
 /**
- * Matches exported talents to the trees. The game reports tab, tier and
- * column (all from 1); a talent is found by position first, so a translated
- * client works, and by name second.
+ * Matches exported talents to the trees. WoW Forever names a talent by its
+ * definition id, which is matched first. Otherwise the game reports tab, tier
+ * and column (all from 1): position is tried next, so a translated client
+ * works, and the name last.
  */
 export function resolveTalents(classToken: string | undefined, talents: TalentPoint[] | undefined, gear: GearContext): ResolvedTalent[] {
   const trees = TREES[classToken ?? '']
   const out: ResolvedTalent[] = []
   for (const t of talents ?? []) {
     if (!t.rank) continue
-    const tree = trees?.find((x) => x.name === t.tabName) ?? trees?.[t.tab - 1]
-    const byPlace = tree?.talents.find((d) => t.tier !== undefined && t.column !== undefined && d.r === t.tier - 1 && d.c === t.column - 1)
-    const def = byPlace && (byPlace.n === t.name || !tree?.talents.some((d) => d.n === t.name))
-      ? byPlace
-      : tree?.talents.find((d) => d.n === t.name) ?? trees?.flatMap((x) => x.talents).find((d) => d.n === t.name)
+    const { tree, def } = locate(trees, t)
     const rank = def ? Math.min(t.rank, def.m) : t.rank
     const resolved: ResolvedTalent = {
       tree: tree?.name ?? t.tabName ?? `Tree ${t.tab}`,
@@ -171,11 +192,36 @@ export function talentModifiers(resolved: ResolvedTalent[]): Modifiers {
   return out
 }
 
+/**
+ * Reads a talent string in WoWSims' format, as the WowSims Exporter addon
+ * writes it: one digit per talent in tree order, trees joined by dashes,
+ * trailing zeroes dropped ("02-0505010501-250033120301021351").
+ */
+export function talentsFromString(classToken: string | undefined, text: string): TalentPoint[] {
+  const trees = TREES[classToken ?? ''] ?? []
+  const out: TalentPoint[] = []
+  text.split('-').forEach((digits, treeIndex) => {
+    const tree = trees[treeIndex]
+    if (!tree) return
+    ;[...digits].forEach((digit, i) => {
+      const def = tree.talents[i]
+      const rank = Number(digit)
+      if (!def || !rank) return
+      out.push({ tab: treeIndex + 1, tabName: tree.name, name: def.n, tier: def.r + 1, column: def.c + 1, rank, maxRank: def.m, def: def.d })
+    })
+  })
+  return out
+}
+
 /** Points per tree, in tree order: "2 / 17 / 32". */
 export function talentSummary(classToken: string | undefined, talents: TalentPoint[] | undefined): string {
+  const trees = TREES[classToken ?? '']
   const tabs = new Map<number, number>()
-  for (const t of talents ?? []) tabs.set(t.tab, (tabs.get(t.tab) ?? 0) + t.rank)
-  const count = Math.max(TREES[classToken ?? '']?.length ?? 0, ...tabs.keys())
+  for (const t of talents ?? []) {
+    const at = locate(trees, t).index + 1
+    tabs.set(at, (tabs.get(at) ?? 0) + t.rank)
+  }
+  const count = Math.max(trees?.length ?? 0, ...tabs.keys())
   return Array.from({ length: count }, (_, i) => tabs.get(i + 1) ?? 0).join(' / ')
 }
 

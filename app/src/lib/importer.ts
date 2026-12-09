@@ -1,4 +1,4 @@
-import { fromEnchant, fromGameStats, fromTooltip, slotFor, tooltipOnly } from './stats'
+import { enchantStats as readEnchant, fromGameStats, fromTooltip, slotFor, tooltipOnly } from './stats'
 import type { AuraInfo, ItemInstance, Location, Snapshot, StatSource, TalentPoint } from './types'
 
 const PREFIX = 'WIM1:'
@@ -116,12 +116,14 @@ function toTalents(list: unknown[]): TalentPoint[] {
   const out: TalentPoint[] = []
   for (const raw of list) {
     const row = raw as Record<string, unknown>
-    const tab = num(row?.tab)
-    const name = str(row?.name)
+    const def = num(row?.def)
     const rank = num(row?.rank)
+    // A talent is known either by its place in a tree or by its definition id.
+    const tab = num(row?.tab) ?? (def !== undefined ? 0 : undefined)
+    const name = str(row?.name) ?? (def !== undefined ? `Talent ${def}` : undefined)
     if (tab === undefined || name === undefined || rank === undefined) continue
     out.push({
-      tab, name, rank,
+      tab, name, rank, def, spellId: num(row.spellId),
       tabName: str(row.tabName), index: num(row.index), tier: num(row.tier), column: num(row.column), maxRank: num(row.maxRank),
     })
   }
@@ -156,7 +158,7 @@ function toItems(list: unknown, location: Location): ItemInstance[] {
     } else {
       stats = { ...tooltipOnly(tip), ...stats }
     }
-    const enchantStats = fromEnchant(tip)
+    const enchantStats = readEnchant(row.link, tip)
     out.push({
       uid: `${location}:${row.bag ?? 'e'}:${row.slot ?? out.length}`,
       itemId: row.id,

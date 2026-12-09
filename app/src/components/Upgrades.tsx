@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { equippedSet, itemsByUid } from '../engine/sets'
-import { findUpgrades, GOALS, scoreStats, UPGRADE_SLOTS, unusable, type Weights } from '../engine/upgrades'
+import { findUpgrades, goalsFor, scoreStats, UPGRADE_SLOTS, unusable, WEIGHTS_SOURCE, type Weights } from '../engine/upgrades'
 import { formatStat } from '../lib/format'
 import { dbIconUrl, loadItemDb, type DbItem, type ItemDb, type SourceKind } from '../lib/itemdb'
 import { orderStatKeys, statLabel, statShort } from '../lib/stats'
@@ -20,8 +20,11 @@ const SOURCE_LABEL: Record<string, string> = {
 }
 const WEIGHT_STATS = [
   'stamina', 'strength', 'agility', 'armor', 'defense', 'dodge', 'parry', 'block', 'blockValue',
-  'hit', 'crit', 'expertise', 'attackPower', 'dps', 'health', 'intellect', 'spirit',
+  'hit', 'crit', 'expertise', 'attackPower', 'dps', 'offHandDps', 'rangedDps', 'health', 'intellect', 'spirit',
 ]
+const WEIGHT_LABEL: Record<string, string> = {
+  dps: 'Main hand weapon DPS', offHandDps: 'Off hand weapon DPS', rangedDps: 'Ranged weapon DPS',
+}
 
 interface Stored {
   goal: string
@@ -33,7 +36,7 @@ interface Stored {
   sources: string[]
 }
 const DEFAULTS: Stored = {
-  goal: 'survival', custom: {}, hideOwned: true, showUnusable: false, phase2: false, upgradesOnly: true,
+  goal: '', custom: {}, hideOwned: true, showUnusable: false, phase2: false, upgradesOnly: true,
   sources: SOURCES.map((s) => s.id),
 }
 const storeKey = (characterKey: string) => `wim.upgrades.v1.${characterKey}`
@@ -78,8 +81,12 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
     }
   }, [characterKey, stored])
 
-  const goal = GOALS.find((g) => g.id === stored.goal)
+  const goals = useMemo(() => goalsFor(snapshot.character.class), [snapshot])
+  // Protection first for a class that has it, since tanking is what this tool started for.
+  const fallback = goals.find((g) => g.id === 'protection.pre-bis-balanced') ?? goals[0]
+  const goal = stored.goal === 'custom' ? undefined : goals.find((g) => g.id === stored.goal) ?? fallback
   const weights = goal ? goal.weights : stored.custom
+  const hasWeights = Object.values(weights).some((v) => v > 0)
   const options = useMemo(
     () => ({
       includeOwned: !stored.hideOwned,
@@ -120,6 +127,7 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
   const setWeight = (stat: string, value: number) => {
     const next = { ...weights, [stat]: value }
     if (!value) delete next[stat]
+    // Editing a published preset starts a personal copy; the preset itself never changes.
     setStored({ ...stored, goal: 'custom', custom: next })
   }
 
@@ -137,24 +145,24 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
           <div className="goal">
             <span className="side-title">Optimize for</span>
             <div className="chips">
-              {GOALS.map((g) => (
+              {goals.map((g) => (
                 <button
                   key={g.id}
-                  className={stored.goal === g.id ? 'chip on' : 'chip'}
-                  title={g.blurb}
+                  className={goal?.id === g.id ? 'chip on' : 'chip'}
+                  title={`Stat weights WoWSims Forever measured for ${g.spec}, ${g.label}`}
                   onClick={() => setStored({ ...stored, goal: g.id })}
                 >
-                  {g.label}
+                  {g.spec}: {g.label.replace(/^Pre-BiS - /, '')}
                 </button>
               ))}
               <button
                 className={stored.goal === 'custom' ? 'chip on' : 'chip'}
                 onClick={() => {
-                  setStored({ ...stored, goal: 'custom', custom: Object.keys(stored.custom).length ? stored.custom : { ...weights } })
+                  setStored({ ...stored, goal: 'custom' })
                   setEditing(true)
                 }}
               >
-                Custom
+                My own weights
               </button>
             </div>
           </div>
@@ -193,13 +201,22 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
           <div className="weights">
             <p className="muted small">
               Points of score per point of each stat. Hit, crit, expertise, dodge, parry and block count rating
-              points, as items carry them. These presets are starting points, not simulated values; change any
-              number to make your own blend.
+              points, as items carry them.{' '}
+              {goal ? (
+                <>
+                  These are the weights WoWSims Forever measured with its simulator for {goal.spec},{' '}
+                  {goal.label} ({WEIGHTS_SOURCE}), unchanged. They hold for that gear level and its talents;
+                  hit and expertise are worth what they are worth around the caps that build sits at. Change a
+                  number to start your own set.
+                </>
+              ) : (
+                <>These are your own weights, kept in this browser. Nothing here is filled in for you.</>
+              )}
             </p>
             <div className="weight-grid">
               {WEIGHT_STATS.map((stat) => (
                 <label key={stat} className="weight">
-                  <span>{statLabel(stat)}</span>
+                  <span>{WEIGHT_LABEL[stat] ?? statLabel(stat)}</span>
                   <input
                     type="number"
                     step="0.05"
@@ -238,7 +255,7 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
                   Wearing{' '}
                   {item ? (
                     <>
-                      <span className={`q${item.quality} qname`}>{item.name}</span> (score {formatStat(scoreStats(item.stats, weights))})
+                      <span className={`q${item.quality} qname`}>{item.name}</span> (score {formatStat(scoreStats(item.stats, weights, slotId))})
                     </>
                   ) : (
                     'nothing'
@@ -249,7 +266,13 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
             })}
             {slot.setSlots.length > 1 && 'Gains are against the weaker of the two.'}
           </p>
-          {!db ? (
+          {!hasWeights ? (
+            <p className="muted">
+              {goals.length === 0 && stored.goal !== 'custom'
+                ? 'WoWSims Forever publishes no stat weights for this class yet, so there is nothing to rank by. Choose My own weights and enter yours.'
+                : 'Enter at least one weight above to rank items.'}
+            </p>
+          ) : !db ? (
             <p className="muted">Loading the item database…</p>
           ) : shown.length === 0 ? (
             <p className="muted">
@@ -324,7 +347,7 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
           )}
           <p className="muted small">
             Scores add up item stats only. Enchants, set bonuses and proc or use effects are not counted. Item data
-            is from <a href="https://github.com/wowsims/forever">WoWSims Forever</a> ({db?.source ?? 'loading'}).
+            and stat weights are from <a href="https://github.com/wowsims/forever">WoWSims Forever</a> ({db?.source ?? 'loading'}).
           </p>
         </section>
       </div>

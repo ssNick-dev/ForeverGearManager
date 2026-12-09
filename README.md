@@ -9,8 +9,8 @@ Validation screen work. Totals count items, enchants, the talents in the
 export and the buffs that were up at export, and reproduce the in-game sheet
 exactly for the level 60 test character. Upgrades ranks every item in the
 game you do not own against what you wear, for a goal you pick
-(survivability, threat, DPS or your own weights), and says where each item
-comes from. The optimizer that searches for the best whole set comes next.
+(the stat weights WoWSims Forever publishes for your spec, or your own), and
+says where each item comes from. The optimizer that searches for the best whole set comes next.
 
 Live site: https://ssnick-dev.github.io/ForeverGearManager/
 
@@ -56,10 +56,16 @@ files from WoWSims Forever, which generates its own data from the game files:
 - `app/public/itemdb.json`: every equippable item with stats and sources,
 - `app/src/data/talents.json`: talent trees per class and what each talent
   adds to the character sheet,
-- `app/src/data/auras.json`: buffs by spell id and what they add.
+- `app/src/data/auras.json`: buffs by spell id and what they add,
+- `app/src/data/weights.json`: the stat weight presets WoWSims measured per spec,
+- `app/src/data/classRules.json`: what each class can equip.
 
-Talent export (addon 0.1.4) uses the talent frame's calls and has been run
-against the mock client only; the first live export will confirm it.
+No game number in the app is estimated. Each comes from those files, from
+`baseStats.ts` (also WoWSims), or is a value measured on a live character and
+labelled as such in the app.
+
+Talents are read from the game's trait system by definition id (the route the
+WowSims Exporter addon uses on Forever), with two fallbacks for other clients.
 
 Item icons are looked up by item ID from Wowhead's tooltip service. If that
 lookup is unavailable, tiles show a slot label and everything else still works.

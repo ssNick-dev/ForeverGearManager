@@ -48,8 +48,11 @@ export interface Character {
 
 /** Points in one talent, as the game's talent frame reports them. */
 export interface TalentPoint {
-  /** Tree number from 1. */
+  /** Tree number from 1, or 0 when the game named the talent by definition id only. */
   tab: number
+  /** TraitDefinition id, as WoW Forever's trait system reports the talent. */
+  def?: number
+  spellId?: number
   tabName?: string
   index?: number
   name: string
