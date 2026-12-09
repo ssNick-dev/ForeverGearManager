@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { RULES } from '../engine/rules'
 import {
-  assign, candidates, checkBaselines, equippedSet, estimatedHealth, fromSaved, itemsByUid, offHandBlocked,
+  assign, candidates, checkBaselines, equippedSet, fromSaved, itemsByUid, offHandBlocked,
   SET_SLOTS, statLines, toSaved, type GearSet,
 } from '../engine/sets'
 import { loadBuilder, saveBuilder, type BuilderState } from '../lib/builderStore'
@@ -17,19 +17,23 @@ const BOTTOM = ['mainHand', 'offHand', 'ranged']
 const SLOT = new Map(SET_SLOTS.map((s) => [s.id, s]))
 
 const BASIS_NOTE = {
-  sheet: 'character total',
-  rule: 'level base plus items, no talents',
+  table: 'base stats plus items',
+  sheet: 'character total from the game',
+  rule: 'level base plus items',
   gear: 'items only',
 } as const
 
+const BASIS_TAG = { table: '', sheet: 'from sheet', rule: 'from level', gear: 'items only' } as const
+
 const BASIS_HELP = {
-  sheet: '',
-  rule: 'Base worked out from your level, plus item stats. Talents and racial bonuses are not included.',
-  gear: 'Sum of item stats. No base value is known for this stat yet.',
+  table: 'Level 60 class and race base stats plus item stats.',
+  sheet: "Your character's own total as the game reported it at export, adjusted for the gear you swap.",
+  rule: 'Base worked out from your level, plus item stats.',
+  gear: 'Sum of item stats. No base value is known for this stat at your level.',
 } as const
 
-function signed(n: number): string {
-  return (n > 0 ? '+' : '−') + formatStat(Math.abs(n))
+function show(value: number, unit: string): string {
+  return unit === '%' ? `${value.toFixed(2)}%` : formatStat(value)
 }
 
 export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
@@ -54,18 +58,15 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
   }, [characterKey, stored, set, byUid])
 
   const lines = useMemo(() => statLines(set, snapshot), [set, snapshot])
-  const health = useMemo(() => estimatedHealth(set, snapshot), [set, snapshot])
-  const wornHealth = useMemo(() => estimatedHealth(worn, snapshot), [worn, snapshot])
   const orderedLines = orderStatKeys(lines.map((l) => l.stat)).map((stat) => lines.find((l) => l.stat === stat)!)
-  const results = checkBaselines(stored.baselines, lines, health)
+  const results = checkBaselines(stored.baselines, lines)
+  const usesTables = lines.some((l) => l.basis === 'table')
   const allStats = useMemo(
     () => orderStatKeys(snapshot.items.flatMap((i) => Object.keys(i.stats)).filter((s) => s !== 'dps')),
     [snapshot],
   )
-  const baselineChoices = [...(health !== undefined ? ['health'] : []), ...allStats].filter(
-    (stat) => !(stat in stored.baselines),
-  )
-  const label = (stat: string) => (stat === 'health' ? 'Health' : statLabel(stat))
+  const baselineChoices = orderedLines.map((l) => l.stat).filter((stat) => !(stat in stored.baselines))
+  const label = statLabel
 
   const blocked = offHandBlocked(set, byUid)
   const current = set[activeSlot] ? byUid.get(set[activeSlot]!) : undefined
@@ -270,7 +271,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                 <div className="baseline-top">
                   <span className="baseline-name">{label(r.stat)}</span>
                   <span className={r.met ? 'gain' : 'loss'}>
-                    {formatStat(r.value)} / {' '}
+                    {show(r.value, r.unit)} / {' '}
                     <input
                       className="num-input"
                       type="number"
@@ -290,7 +291,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                   />
                 </div>
                 <div className="muted small">
-                  {r.met ? `${formatStat(r.margin)} over` : `${formatStat(-r.margin)} short`}
+                  {r.met ? `${show(r.margin, r.unit)} over` : `${show(-r.margin, r.unit)} short`}
                   {' · '}
                   {BASIS_NOTE[r.basis]}
                 </div>
@@ -309,16 +310,14 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
                 className="secondary"
                 disabled={!newStat}
                 onClick={() => {
-                  const line = lines.find((l) => l.stat === newStat)
-                  const start = newStat === 'health' ? (health ?? 0) : (line?.total ?? line?.gear ?? 0)
-                  setBaseline(newStat, start)
+                  setBaseline(newStat, lines.find((l) => l.stat === newStat)?.value ?? 0)
                   setNewStat('')
                 }}
               >
                 Add
               </button>
             </div>
-            {!('defense' in stored.baselines) && allStats.includes('defense') && (
+            {!('defense' in stored.baselines) && (
               <button className="link small" onClick={() => setBaseline('defense', RULES.defenseCritImmunity.value)}>
                 Use the raid tank Defense cap ({RULES.defenseCritImmunity.value})
               </button>
@@ -332,40 +331,38 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
             </header>
             <table className="totals">
               <tbody>
-                {health !== undefined && wornHealth !== undefined && (
-                  <tr>
-                    <td>Health</td>
-                    <td className="num">{health}</td>
-                    <td className={`num ${health > wornHealth ? 'gain' : health < wornHealth ? 'loss' : 'muted'}`}>
-                      {health === wornHealth ? '' : signed(health - wornHealth)}
-                    </td>
-                  </tr>
-                )}
                 {orderedLines.map((line) => (
                   <tr key={line.stat}>
-                    <td>
+                    <td title={BASIS_HELP[line.basis]}>
                       {statLabel(line.stat)}
-                      {line.basis !== 'sheet' && (
-                        <span className="muted small" title={BASIS_HELP[line.basis]}>
-                          {' '}
-                          {line.basis === 'rule' ? 'from level' : 'items only'}
-                        </span>
+                      {BASIS_TAG[line.basis] && <span className="muted small"> {BASIS_TAG[line.basis]}</span>}
+                    </td>
+                    <td className="num">
+                      {show(line.value, line.unit)}
+                      {line.unit === '%' && line.gear > 0 && (
+                        <span className="muted small"> ({formatStat(line.gear)} rating)</span>
                       )}
                     </td>
-                    <td className="num">{formatStat(line.total ?? line.gear)}</td>
                     <td className={`num ${line.delta > 0 ? 'gain' : line.delta < 0 ? 'loss' : 'muted'}`}>
-                      {line.delta === 0 ? '' : signed(line.delta)}
+                      {line.delta === 0 ? '' : (line.delta > 0 ? '+' : '−') + show(Math.abs(line.delta), line.unit)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <p className="muted small">
-              Every total is item stats plus a base. The base comes from your character as the game reported it
-              at export. Rows marked from level use a rule instead (Defense starts at{' '}
-              {RULES.baseDefensePerLevel.value} per level, hit at {RULES.baseHit.value}) and leave out talents and
-              racials. Rows marked items only have no known base yet.
-              {health !== undefined && ` Health assumes ${RULES.healthPerStamina.value} per Stamina.`}
+              {usesTables ? (
+                <>
+                  Totals are level 60 base stats for your class and race plus item stats, using base stat tables
+                  from <a href="https://github.com/wowsims/forever">WoWSims Forever</a>. Talents, buffs and racial
+                  abilities are not modelled, except where the game's own sheet showed a difference at export.
+                </>
+              ) : (
+                <>
+                  Base stat tables exist only for level 60, so at this level totals marked from sheet use your
+                  character's own numbers from the game, and rows marked items only add up item stats.
+                </>
+              )}
             </p>
           </section>
         </div>

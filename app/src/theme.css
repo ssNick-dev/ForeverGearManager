@@ -1176,3 +1176,7 @@ table {
     grid-template-columns: 1fr;
   }
 }
+
+.totals td.num {
+  white-space: nowrap;
+}
