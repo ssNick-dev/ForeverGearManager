@@ -1,4 +1,4 @@
-# WIM: WoW Forever gear manager
+# Forever Gear Manager
 
 See everything a WoW Forever character owns (equipped, bags and bank) in one
 place, sort and filter it, and later build gear sets against baselines such as
