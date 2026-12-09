@@ -228,7 +228,15 @@ export function StatGoals({
   return (
     <section className="panel goals">
       <header className="panel-head">
-        <h2>Stat priorities and ranges</h2>
+        <h2>
+          Stat priorities{" "}
+          <span
+            className="hint"
+            title="A minimum is a limit the set must reach. A maximum is where more stops being worth anything. The order is what the optimizer will push first once every minimum is met."
+          >
+            ?
+          </span>
+        </h2>
         {limited.length > 0 && (
           <span className={limited.every((r) => r.met) ? "gain" : "loss"}>
             {limited.filter((r) => r.met).length} of {limited.length} minimums
@@ -236,11 +244,6 @@ export function StatGoals({
           </span>
         )}
       </header>
-      <p className="muted small">
-        A minimum is a limit the set must reach. A maximum is where more stops
-        being worth anything. The order is what the optimizer will push first
-        once every minimum is met.
-      </p>
       {results.map((r, i) => (
         <Row
           key={r.stat}

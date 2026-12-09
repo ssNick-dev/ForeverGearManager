@@ -22,6 +22,7 @@ import {
 } from "../engine/talentPlan";
 import { loadBuilder, saveBuilder } from "../lib/builderStore";
 import { dbIconUrl } from "../lib/itemdb";
+import { GameIcon } from "./GameIcon";
 import type { Snapshot } from "../lib/types";
 
 const COLUMNS = 4;
@@ -130,12 +131,14 @@ export function Talents({ snapshot }: { snapshot: Snapshot }) {
             </h2>
             <p className="muted small">
               {isImported
-                ? "These are the talents from your last export."
-                : snapshot.talents !== undefined
-                  ? "A planned build that differs from your export. The Set builder counts this build."
-                  : "A planned build. This export had no talents to start from."}{" "}
-              Click a talent to add a point, right-click or use the minus to
-              take one back.
+                ? "From your last export"
+                : "Planned build, counted on the Character tab"}{" "}
+              <span
+                className="hint"
+                title="Click a talent to add a point. Right-click or use the minus to take one back."
+              >
+                ?
+              </span>
             </p>
           </div>
           <div className="talent-actions">
@@ -165,14 +168,17 @@ export function Talents({ snapshot }: { snapshot: Snapshot }) {
           return (
             <section className="panel talent-tree" key={tree.name}>
               <h3>
-                {tree.name}{" "}
+                <span className="talent-tree-name">
+                  <GameIcon name={tree.talents.reduce((a, b) => (b.r > a.r ? b : a)).i ?? ""} size={20} />
+                  {tree.name}
+                </span>{" "}
                 <span className="muted">{treeTotal(points, t)}</span>
               </h3>
               <div
                 className="talent-grid"
                 style={{
-                  gridTemplateRows: `repeat(${rows}, 56px)`,
-                  gridTemplateColumns: `repeat(${COLUMNS}, 56px)`,
+                  gridTemplateRows: `repeat(${rows}, var(--icon))`,
+                  gridTemplateColumns: `repeat(${COLUMNS}, var(--icon))`,
                 }}
               >
                 {tree.talents.map((def, i) => {

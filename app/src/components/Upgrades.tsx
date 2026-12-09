@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Menu } from './Menu'
 import { equippedSet, itemsByUid } from '../engine/sets'
 import { findUpgrades, goalsFor, scoreStats, UPGRADE_SLOTS, unusable, WEIGHTS_SOURCE, type Weights } from '../engine/upgrades'
 import { formatStat } from '../lib/format'
@@ -134,64 +135,63 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
   return (
     <div className="upgrades">
       <section className="panel">
-        <div className="upgrades-head">
-          <div>
-            <h2>Upgrades</h2>
-            <p className="muted small">
-              The best items you do not own for each slot, compared with what you are wearing.
-              {db && ` ${db.items.length.toLocaleString()} items from the WoW Forever game data.`}
-            </p>
-          </div>
-          <div className="goal">
-            <span className="side-title">Optimize for</span>
-            <div className="chips">
+        <div className="upgrade-bar">
+          <h2
+            title={`The best items you do not own for each slot, compared with what you are wearing.${
+              db ? ` ${db.items.length.toLocaleString()} items from the WoW Forever game data.` : ''
+            }`}
+          >
+            Upgrades
+          </h2>
+          <label className="sort-label">
+            Optimize for
+            <select
+              value={stored.goal === 'custom' ? 'custom' : (goal?.id ?? '')}
+              onChange={(e) => {
+                setStored({ ...stored, goal: e.target.value })
+                if (e.target.value === 'custom') setEditing(true)
+              }}
+            >
               {goals.map((g) => (
-                <button
-                  key={g.id}
-                  className={goal?.id === g.id ? 'chip on' : 'chip'}
-                  title={`Stat weights WoWSims Forever measured for ${g.spec}, ${g.label}`}
-                  onClick={() => setStored({ ...stored, goal: g.id })}
-                >
+                <option key={g.id} value={g.id}>
                   {g.spec}: {g.label.replace(/^Pre-BiS - /, '')}
-                </button>
+                </option>
               ))}
-              <button
-                className={stored.goal === 'custom' ? 'chip on' : 'chip'}
-                onClick={() => {
-                  setStored({ ...stored, goal: 'custom' })
-                  setEditing(true)
-                }}
-              >
-                My own weights
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="upgrade-filters">
-          <div className="chips wrap">
+              <option value="custom">My own weights</option>
+            </select>
+          </label>
+          <Menu
+            label={
+              stored.sources.length === SOURCES.length
+                ? 'All sources'
+                : `${stored.sources.length} of ${SOURCES.length} sources`
+            }
+          >
             {SOURCES.map((s) => (
-              <button key={s.id} className={stored.sources.includes(s.id) ? 'chip on' : 'chip'} onClick={() => toggleSource(s.id)}>
+              <label key={s.id} className="check-label">
+                <input type="checkbox" checked={stored.sources.includes(s.id)} onChange={() => toggleSource(s.id)} />
                 {s.label}
-              </button>
+              </label>
             ))}
-          </div>
-          <label className="check-label">
-            <input type="checkbox" checked={stored.upgradesOnly} onChange={(e) => setStored({ ...stored, upgradesOnly: e.target.checked })} />
-            Upgrades only
-          </label>
-          <label className="check-label">
-            <input type="checkbox" checked={stored.hideOwned} onChange={(e) => setStored({ ...stored, hideOwned: e.target.checked })} />
-            Hide items I own
-          </label>
-          <label className="check-label">
-            <input type="checkbox" checked={stored.phase2} onChange={(e) => setStored({ ...stored, phase2: e.target.checked })} />
-            Include phase 2 items
-          </label>
-          <label className="check-label">
-            <input type="checkbox" checked={stored.showUnusable} onChange={(e) => setStored({ ...stored, showUnusable: e.target.checked })} />
-            Show items my class cannot use
-          </label>
+          </Menu>
+          <Menu label="Show">
+            <label className="check-label">
+              <input type="checkbox" checked={stored.upgradesOnly} onChange={(e) => setStored({ ...stored, upgradesOnly: e.target.checked })} />
+              Upgrades only
+            </label>
+            <label className="check-label">
+              <input type="checkbox" checked={stored.hideOwned} onChange={(e) => setStored({ ...stored, hideOwned: e.target.checked })} />
+              Hide items I own
+            </label>
+            <label className="check-label">
+              <input type="checkbox" checked={stored.phase2} onChange={(e) => setStored({ ...stored, phase2: e.target.checked })} />
+              Include phase 2 items
+            </label>
+            <label className="check-label">
+              <input type="checkbox" checked={stored.showUnusable} onChange={(e) => setStored({ ...stored, showUnusable: e.target.checked })} />
+              Show items my class cannot use
+            </label>
+          </Menu>
           <button className="link" onClick={() => setEditing(!editing)}>
             {editing ? 'Hide weights' : 'Show weights'}
           </button>

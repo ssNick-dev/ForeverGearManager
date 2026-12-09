@@ -1412,7 +1412,7 @@ table {
 
 .builder-grid {
   display: grid;
-  grid-template-columns: clamp(280px, 21vw, 340px) minmax(0, 1fr) clamp(260px, 20vw, 300px);
+  grid-template-columns: clamp(270px, 20vw, 320px) minmax(0, 1fr) clamp(270px, 20vw, 320px);
   grid-template-areas:
     'side doll stats'
     'foot foot foot';
@@ -2750,4 +2750,347 @@ html {
   .picker .sort-label select {
     max-width: 150px;
   }
+}
+
+/* ---------- Less on screen ---------- */
+
+.hero-age {
+  margin: 0 0 0 auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* A small "?" that carries the explanation as its tooltip. */
+.hint {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  font: 600 10.5px/1 var(--body);
+  letter-spacing: 0;
+  text-transform: none;
+  vertical-align: middle;
+  cursor: help;
+}
+
+.hint:hover {
+  color: var(--text-strong);
+  border-color: var(--gold-line);
+}
+
+.sheet-ilvl {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding-top: 6px;
+}
+
+.sheet-ilvl-value {
+  font: 600 34px/1 var(--body);
+  color: var(--text-strong);
+}
+
+.sheet-ilvl-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Dropdown that opens over the page. */
+.menu {
+  position: relative;
+}
+
+.menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  list-style: none;
+  cursor: pointer;
+  white-space: nowrap;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--inset);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu > summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+.menu[open] > summary,
+.menu > summary:hover {
+  border-color: var(--gold-line);
+}
+
+.menu-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 10px;
+  min-width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  box-shadow: 0 18px 40px -8px rgb(0 0 0 / 0.9);
+}
+
+.menu-pop .check-label {
+  color: var(--text);
+}
+
+.upgrade-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.upgrade-bar h2 {
+  margin: 0 8px 0 0;
+}
+
+.upgrade-bar .sort-label select {
+  min-width: 210px;
+}
+
+/* ---------- One size for icons everywhere ---------- */
+
+:root {
+  --icon: 42px;
+}
+
+/* In-game look: square icons, barely rounded, thin quality-coloured edge. */
+.tile {
+  width: var(--icon);
+  height: var(--icon);
+  border-radius: 3px;
+  border: 1px solid var(--q);
+  background: #08090b;
+  box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgb(0 0 0 / 0.55);
+}
+
+.tile .icon-img,
+.doll-slot .tile .icon-img {
+  border-radius: 2px;
+}
+
+.doll-slot .tile {
+  width: var(--icon);
+  height: var(--icon);
+  box-shadow: 0 0 0 1px #000;
+}
+
+.tile.small {
+  width: 32px;
+  height: 32px;
+}
+
+.gear-worn.none::before {
+  width: var(--icon);
+  height: var(--icon);
+  border-radius: 3px;
+}
+
+.game-icon {
+  flex: none;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px rgb(255 255 255 / 0.12);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tab:not(.on) .game-icon {
+  filter: saturate(0.6) brightness(0.8);
+}
+
+/* Class icon over the initial, which stays underneath if it cannot load. */
+.class-crest {
+  position: relative;
+  overflow: hidden;
+}
+
+.class-crest img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+/* Character switcher on the name. */
+.character-menu > summary {
+  height: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  gap: 10px;
+}
+
+.character-menu > summary::after {
+  width: 8px;
+  height: 8px;
+  border-color: color-mix(in srgb, var(--class) 70%, #fff);
+}
+
+.character-menu .menu-pop {
+  min-width: 300px;
+  gap: 4px;
+  padding: 6px;
+}
+
+.character-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  border: none;
+  border-radius: var(--r);
+  background: none;
+  color: var(--text);
+}
+
+.character-option:hover,
+.character-option.on {
+  background: rgb(255 255 255 / 0.06);
+}
+
+.character-option > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.character-option strong {
+  color: color-mix(in srgb, var(--class, var(--gold-text)) 82%, #fff);
+  font-weight: 600;
+}
+
+.character-option .class-crest {
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--class) 75%, #000);
+}
+
+.character-option.add {
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r) var(--r);
+  flex-direction: row;
+}
+
+/* Talents at the size of the in-game talent frame. */
+.talents {
+  gap: 12px;
+}
+
+.talent-trees {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.talent-tree {
+  padding: 12px 14px 14px;
+}
+
+.talent-tree h3 {
+  margin-bottom: 4px;
+}
+
+.talent-tree-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.talent-grid {
+  gap: 10px;
+  padding: 6px 0 2px;
+}
+
+.talent {
+  width: var(--icon);
+  height: var(--icon);
+}
+
+.talent-icon {
+  border-radius: 3px;
+  border-width: 1px;
+  box-shadow: 0 0 0 1px #000;
+}
+
+.talent-rank {
+  right: -5px;
+  bottom: -5px;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 10.5px;
+  line-height: 14px;
+}
+
+.talent-minus {
+  width: 16px;
+  height: 16px;
+  left: -6px;
+  top: -6px;
+  font-size: 12px;
+}
+
+.talent-head h2 {
+  font-family: var(--body);
+  font-weight: 600;
+}
+
+.talents .talent-head p {
+  min-height: 0;
+}
+
+.talents > .panel:first-child,
+.buffs > .panel:first-child {
+  padding: 12px 16px;
+}
+
+@media (max-width: 900px) {
+  .talent-trees {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Item level on top of the centre, weapons along the bottom as in game. */
+.sheet-center {
+  grid-template-rows: auto 1fr;
+  height: 100%;
+}
+
+.sheet-center .doll-weapons {
+  align-self: end;
 }
