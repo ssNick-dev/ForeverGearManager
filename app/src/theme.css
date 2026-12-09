@@ -893,3 +893,286 @@ table {
 .dialog a:not([class]) {
   color: var(--gold-soft);
 }
+
+/* Set builder */
+.builder-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.name-input {
+  width: 180px;
+}
+
+.builder-grid {
+  display: grid;
+  grid-template-columns: minmax(380px, 1.1fr) minmax(320px, 1.2fr) minmax(260px, 0.8fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.builder-side {
+  display: grid;
+  gap: 16px;
+}
+
+.doll-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  align-items: start;
+}
+
+.doll-column {
+  display: grid;
+  gap: 4px;
+}
+
+.doll-bottom {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.doll-slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 4px;
+  text-align: left;
+  min-width: 0;
+}
+
+.doll-slot:hover {
+  background: #ffffff08;
+}
+
+.doll-slot.on {
+  background: linear-gradient(90deg, #c8960c55, #c8960c10);
+  border-color: var(--border-bright);
+}
+
+.doll-slot.right {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.doll-slot.bottom {
+  flex-direction: column;
+  text-align: center;
+  gap: 4px;
+}
+
+.doll-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.doll-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.doll-name {
+  color: var(--q, var(--muted));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.doll-slot.bottom .doll-name {
+  white-space: normal;
+}
+
+.changed-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  margin: 0 5px 1px;
+}
+
+.tile.empty {
+  border-style: dashed;
+  box-shadow: none;
+  opacity: 0.6;
+}
+
+.options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.option:hover {
+  border-color: var(--border-bright);
+}
+
+.option.on {
+  border-color: var(--gold);
+  background: linear-gradient(90deg, #c8960c33, var(--inset));
+}
+
+.option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 140px;
+}
+
+.option-name {
+  color: var(--q, var(--text));
+}
+
+.option-stats {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.stat-chip {
+  font-size: 11px;
+  background: #ffffff0d;
+  border-radius: 3px;
+  padding: 1px 5px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.stat-chip.ranked {
+  color: var(--gold);
+  background: #c8960c33;
+}
+
+.chosen-mark {
+  font-size: 11px;
+  color: var(--gold);
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.baseline {
+  margin-bottom: 12px;
+}
+
+.baseline-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.baseline-name {
+  color: var(--gold-soft);
+  flex: 1;
+}
+
+.num-input {
+  width: 64px;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 4px;
+  text-align: right;
+  color: var(--text);
+}
+
+.meter {
+  height: 8px;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 4px 0 2px;
+}
+
+.meter-fill {
+  height: 100%;
+  background: linear-gradient(#d2483d, #8f1f14);
+}
+
+.meter-fill.met {
+  background: linear-gradient(#ffe066, #c8960c);
+}
+
+.baseline-add {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+
+.baseline-add select {
+  flex: 1;
+  min-width: 0;
+}
+
+.totals td {
+  padding: 4px 0;
+  border-bottom: 1px solid #ffffff0d;
+}
+
+.totals td:first-child {
+  color: var(--gold-soft);
+}
+
+.totals td.num {
+  text-align: right;
+  padding-left: 12px;
+  color: #fff;
+}
+
+.totals td.gain {
+  color: var(--good);
+}
+
+.totals td.loss {
+  color: var(--bad);
+}
+
+@media (max-width: 1250px) {
+  .builder-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .builder-side {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 800px) {
+  .builder-grid,
+  .builder-side {
+    grid-template-columns: 1fr;
+  }
+}
