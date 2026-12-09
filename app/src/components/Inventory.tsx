@@ -241,18 +241,18 @@ function TileView({ items, badgeStat, onHover }: TileViewProps) {
   for (const name of [...SLOT_ORDER, OTHER]) rows.set(name, [])
   for (const item of items) (rows.get(item.slot ?? OTHER) ?? rows.get(OTHER)!).push(item)
   return (
-    <div className="panel slot-rows">
+    <div className="panel gear-rows">
       {[...rows.entries()].map(([name, row]) => {
         if (row.length === 0) return null
         const worn = row.filter((i) => i.location === 'equipped')
         const stored = row.filter((i) => i.location !== 'equipped')
         return (
-          <section key={name} className="slot-row">
-            <header className="slot-row-head">
-              <span className="slot-row-name">{name}</span>
-              <span className="slot-row-count">{row.length}</span>
+          <section key={name} className="gear-row">
+            <header className="gear-row-head">
+              <span className="gear-row-name">{name}</span>
+              <span className="gear-row-count">{row.length}</span>
             </header>
-            <div className={worn.length ? 'slot-worn' : 'slot-worn none'}>
+            <div className={worn.length ? 'gear-worn' : 'gear-worn none'}>
               {worn.map((item) => (
                 <ItemTile key={item.uid} item={item} badgeStat={badgeStat} onHover={onHover} />
               ))}

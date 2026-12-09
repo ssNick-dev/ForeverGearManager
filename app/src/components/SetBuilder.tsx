@@ -11,18 +11,22 @@ import { LOCATION_LABEL, type ItemInstance, type Snapshot } from '../lib/types'
 import { ItemIcon } from './ItemTile'
 import { ItemTooltip } from './ItemTooltip'
 
-const LEFT = ['head', 'neck', 'shoulder', 'back', 'chest', 'wrist', 'mainHand', 'offHand']
-const RIGHT = ['hands', 'waist', 'legs', 'feet', 'finger1', 'finger2', 'trinket1', 'trinket2', 'ranged']
+// Laid out like the in-game character sheet: armor down the left, the rest
+// down the right, weapons along the bottom.
+const LEFT = ['head', 'neck', 'shoulder', 'back', 'chest', 'wrist']
+const RIGHT = ['hands', 'waist', 'legs', 'feet', 'finger1', 'finger2', 'trinket1', 'trinket2']
+const WEAPONS = ['mainHand', 'offHand', 'ranged']
+const ENCHANTABLE = new Set(['head', 'neck', 'shoulder', 'back', 'chest', 'wrist', 'hands', 'legs', 'feet', 'mainHand', 'offHand'])
 
-// Stat panels under the paper doll, in reading order.
+// Stat panel sections, named and ordered as the game does.
 const GROUPS: { title: string; stats: string[] }[] = [
-  { title: 'Primary', stats: ['health'] },
-  { title: 'Attributes', stats: ['strength', 'agility', 'stamina', 'intellect', 'spirit'] },
-  { title: 'Melee', stats: ['attackPower', 'hit', 'crit', 'expertise'] },
-  { title: 'Defense', stats: ['armor', 'defense', 'dodge', 'parry', 'block', 'blockValue'] },
+  { title: 'General', stats: ['health'] },
+  { title: 'Primary Attributes', stats: ['strength', 'agility', 'stamina', 'intellect', 'spirit'] },
+  { title: 'Weapons', stats: ['attackPower'] },
+  { title: 'Modifiers', stats: ['hit', 'crit', 'expertise'] },
+  { title: 'Defense', stats: ['defense', 'dodge', 'block', 'parry', 'armor', 'blockValue'] },
 ]
 const GROUPED = new Set(GROUPS.flatMap((g) => g.stats))
-const HEADLINE = ['health', 'armor', 'defense']
 const SLOT = new Map(SET_SLOTS.map((s) => [s.id, s]))
 
 const BASIS_NOTE = {
@@ -40,6 +44,20 @@ const BASIS_HELP = {
   rule: 'Worked out from item stats with the game conversion rates, plus a base that follows from level.',
   gear: 'Sum of item stats. No base value is known for this stat at your level.',
 } as const
+
+/** The enchant named on the item's tooltip, if it has one. */
+function enchantOf(item: ItemInstance): string | undefined {
+  for (const line of item.tip ?? []) {
+    const match = line.match(/^Enchanted:\s*(.+)$/i)
+    if (match) return match[1]
+  }
+  return undefined
+}
+
+function canEnchant(slotId: string, item: ItemInstance): boolean {
+  if (slotId === 'offHand') return item.slot === 'Shield' || item.slot === 'One-Hand'
+  return ENCHANTABLE.has(slotId)
+}
 
 function show(value: number, unit: string): string {
   return unit === '%' ? `${value.toFixed(2)}%` : formatStat(value)
@@ -120,31 +138,37 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
     )
   }
 
-  const slotButton = (slotId: string, side: 'left' | 'right') => {
+  const slotButton = (slotId: string, side: 'left' | 'right' | 'bottom') => {
     const slot = SLOT.get(slotId)!
     const disabled = slotId === 'offHand' && blocked
     const item = !disabled && set[slotId] ? byUid.get(set[slotId]!) : undefined
     const isChanged = set[slotId] !== worn[slotId]
+    const enchant = item && enchantOf(item)
     return (
       <button
         key={slotId}
         className={`doll-slot ${side}${activeSlot === slotId ? ' on' : ''}`}
         onClick={() => setActiveSlot(slotId)}
         aria-pressed={activeSlot === slotId}
+        title={slot.label}
         onMouseEnter={(e) => item && setHover({ item, anchor: e.currentTarget.getBoundingClientRect() })}
         onMouseLeave={() => setHover(null)}
       >
         <span className={`tile q${item ? item.quality : 0}${item ? '' : ' empty'}`}>
           {item ? <ItemIcon item={item} /> : null}
+          {isChanged && <span className="changed-dot" title="Differs from what you have equipped" />}
         </span>
         <span className="doll-text">
           <span className={`doll-name${item ? ` q${item.quality}` : ''}`}>
             {disabled ? 'Two-hander equipped' : (item?.name ?? `No ${slot.label.toLowerCase()}`)}
           </span>
-          <span className="doll-label">
-            {slot.label}
-            {isChanged && <span className="changed-dot" title="Differs from what you have equipped" />}
-          </span>
+          {enchant ? (
+            <span className="doll-enchant">{enchant}</span>
+          ) : item && canEnchant(slotId, item) ? (
+            <span className="doll-enchant none">No enchant</span>
+          ) : (
+            <span className="doll-label">{slot.label}</span>
+          )}
         </span>
       </button>
     )
@@ -156,7 +180,9 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
         {statLabel(line.stat)}
         {BASIS_TAG[line.basis] && <span className="muted small"> {BASIS_TAG[line.basis]}</span>}
       </span>
-      <span className="stat-value">{show(line.value, line.unit)}</span>
+      <span className={`stat-value${line.delta > 0 ? ' gain' : line.delta < 0 ? ' loss' : ''}`}>
+        {show(line.value, line.unit)}
+      </span>
       <span className={`stat-delta ${line.delta > 0 ? 'gain' : line.delta < 0 ? 'loss' : ''}`}>
         {line.delta === 0 ? '' : (line.delta > 0 ? '+' : '−') + show(Math.abs(line.delta), line.unit)}
       </span>
@@ -164,6 +190,11 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
   )
   const lineFor = (stat: string) => lines.find((l) => l.stat === stat)
   const otherLines = orderedLines.filter((l) => !GROUPED.has(l.stat))
+  const levels = SET_SLOTS.map((slot) => (set[slot.id] ? byUid.get(set[slot.id]!)?.ilvl : undefined)).filter(
+    (level) => level !== undefined,
+  )
+  const averageLevel = levels.length > 0 ? levels.reduce((sum, level) => sum + level, 0) / levels.length : undefined
+  const short = results.filter((r) => !r.met).length
 
   return (
     <div className="builder">
@@ -200,59 +231,51 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
 
       <div className="builder-grid">
         <section className="panel sheet">
-          <div className="sheet-doll">
-            <div className="doll-column">{LEFT.map((id) => slotButton(id, 'left'))}</div>
-            <div className="sheet-center">
+          <header className="sheet-head">
+            <div>
               <div className="sheet-name" style={{ color: CLASS_COLORS[snapshot.character.class ?? ''] }}>
                 {snapshot.character.name}
               </div>
-              <div className="muted">
-                {[snapshot.character.level, snapshot.character.raceName, snapshot.character.className]
+              <div className="sheet-meta">
+                {[snapshot.character.level && `Level ${snapshot.character.level}`, snapshot.character.raceName, snapshot.character.className]
                   .filter(Boolean)
                   .join(' ')}
               </div>
-              <div className="headline">
-                {HEADLINE.map((stat) => {
-                  const line = lineFor(stat)
-                  if (!line) return null
-                  return (
-                    <div key={stat} className="headline-stat">
-                      <span className="headline-value">{show(line.value, line.unit)}</span>
-                      <span className="headline-label">{statLabel(stat)}</span>
-                      {line.delta !== 0 && (
-                        <span className={line.delta > 0 ? 'gain small' : 'loss small'}>
-                          {(line.delta > 0 ? '+' : '−') + show(Math.abs(line.delta), line.unit)}
-                        </span>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
+            </div>
+            <div className="sheet-badges">
               {results.length > 0 && (
-                <div className={results.every((r) => r.met) ? 'verdict met' : 'verdict'}>
-                  {results.every((r) => r.met)
-                    ? 'All baselines met'
-                    : `${results.filter((r) => !r.met).length} baseline${results.filter((r) => !r.met).length === 1 ? '' : 's'} short`}
-                </div>
+                <span className={short === 0 ? 'verdict met' : 'verdict'}>
+                  {short === 0 ? 'All baselines met' : `${short} baseline${short === 1 ? '' : 's'} short`}
+                </span>
+              )}
+              {averageLevel !== undefined && (
+                <span className="sheet-ilvl" title="Average item level of this set">
+                  <span className="sheet-ilvl-label">Item level</span>
+                  <span className="sheet-ilvl-value">{averageLevel.toFixed(1)}</span>
+                </span>
               )}
             </div>
-            <div className="doll-column">{RIGHT.map((id) => slotButton(id, 'right'))}</div>
-          </div>
+          </header>
 
-          <div className="stat-groups">
-            {GROUPS.map((group, index) => {
-              const rows = group.stats.map(lineFor).filter((l) => l !== undefined)
-              const extra = index === 0 ? otherLines : []
-              return (
-                <div key={group.title} className="stat-group">
-                  <h3>{group.title}</h3>
-                  {rows.length === 0 && extra.length === 0 && <div className="muted small">Not available yet</div>}
-                  {rows.map(statRow)}
-                  {extra.length > 0 && rows.length > 0 && <h3>Other</h3>}
-                  {extra.map(statRow)}
-                </div>
-              )
-            })}
+          <div className="sheet-body">
+            <div className="sheet-doll">
+              <div className="doll-column">{LEFT.map((id) => slotButton(id, 'left'))}</div>
+              <div className="doll-column">{RIGHT.map((id) => slotButton(id, 'right'))}</div>
+              <div className="doll-weapons">{WEAPONS.map((id) => slotButton(id, 'bottom'))}</div>
+            </div>
+
+            <div className="sheet-stats">
+              {[...GROUPS, { title: 'Other', stats: otherLines.map((l) => l.stat) }].map((group) => {
+                const rows = group.stats.map(lineFor).filter((l) => l !== undefined)
+                if (rows.length === 0) return null
+                return (
+                  <div key={group.title} className="stat-group">
+                    <h3>{group.title}</h3>
+                    {rows.map(statRow)}
+                  </div>
+                )
+              })}
+            </div>
           </div>
 
           <div className="sheet-foot">
