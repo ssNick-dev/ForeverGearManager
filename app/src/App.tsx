@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { AddonCheck } from './components/AddonCheck'
 import { ImportDialog } from './components/ImportDialog'
 import { Inventory } from './components/Inventory'
+import { SetBuilder } from './components/SetBuilder'
 import { deleteCharacter, groupByCharacter, loadSnapshots, saveSnapshots } from './lib/db'
 import { ago, CLASS_COLORS } from './lib/format'
 import { parseImport } from './lib/importer'
 import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
-type Screen = 'inventory' | 'check'
+type Screen = 'inventory' | 'builder' | 'check'
 
 const ACTIVE_KEY = 'wim.activeCharacter'
 
@@ -127,11 +128,11 @@ export default function App() {
           <button className={screen === 'inventory' ? 'nav on' : 'nav'} onClick={() => setScreen('inventory')}>
             Inventory
           </button>
-          <button className="nav" disabled>
-            Set builder <span className="soon">phase 2</span>
+          <button className={screen === 'builder' ? 'nav on' : 'nav'} onClick={() => setScreen('builder')} disabled={!active}>
+            Set builder
           </button>
           <button className="nav" disabled>
-            Loadouts <span className="soon">phase 3</span>
+            Optimizer <span className="soon">next</span>
           </button>
           <button className={screen === 'check' ? 'nav on' : 'nav'} onClick={() => setScreen('check')} disabled={!active}>
             Addon check
@@ -165,6 +166,8 @@ export default function App() {
           <Welcome onImport={() => setImporting(true)} onSample={() => accept(parseImport(sampleExport()))} />
         ) : screen === 'check' ? (
           <AddonCheck snapshot={active} />
+        ) : screen === 'builder' ? (
+          <SetBuilder key={active.uid} snapshot={active} />
         ) : (
           <Inventory key={active.uid} snapshot={active} />
         )}

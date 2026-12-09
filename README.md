@@ -4,14 +4,20 @@ See everything a WoW Forever character owns (equipped, bags and bank) in one
 place, sort and filter it, and later build gear sets against baselines such as
 minimum hit and Defense.
 
-Status: phases 0 and 1 of the plan. Import and the Inventory screen work. The
-set builder and optimizer come next.
+Status: import, the Inventory screen and a manual Set builder work. The
+Set builder lets you swap owned items per slot, shows set totals against what
+you have equipped, checks baselines (minimum values per stat) and saves named
+sets. The optimizer that searches for the best set comes next.
+
+Live site: https://ssnick-dev.github.io/ForeverGearManager/
 
 ## Layout
 
 - `addon/ForeverGearExport/` is the in-game addon that produces the export.
 - `app/` is the website (TypeScript, React, Vite). It has no server. Imports are
   stored in the browser's IndexedDB.
+- `app/src/engine/` holds the set maths and `rules.ts`, the one place game
+  numbers live, each with its source and confidence.
 
 ## Using it
 
