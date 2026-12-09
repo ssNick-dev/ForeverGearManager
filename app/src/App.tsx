@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AddonCheck } from './components/AddonCheck'
+import { CLASS_ICON, GameIcon, gameIconUrl } from './components/GameIcon'
 import { Crest, Icon } from './components/Icons'
+import { Menu } from './components/Menu'
 import { ImportDialog } from './components/ImportDialog'
 import { Privacy } from './components/Privacy'
 import { Inventory } from './components/Inventory'
@@ -17,14 +19,15 @@ import type { Snapshot } from './lib/types'
 
 type Screen = 'inventory' | 'builder' | 'talents' | 'buffs' | 'upgrades' | 'validate' | 'check' | 'privacy'
 
-const SCREENS: { id: Screen; label: string }[] = [
+// Tab icons are game icons whose names appear in the app's own game data.
+const SCREENS: { id: Screen; label: string; icon?: string }[] = [
   { id: 'builder', label: 'Character' },
-  { id: 'inventory', label: 'Inventory' },
-  { id: 'talents', label: 'Talents' },
-  { id: 'buffs', label: 'Buffs' },
-  { id: 'upgrades', label: 'Upgrades' },
-  { id: 'validate', label: 'Validation' },
-  { id: 'check', label: 'Addon check' },
+  { id: 'inventory', label: 'Inventory', icon: 'inv_misc_bag_11' },
+  { id: 'talents', label: 'Talents', icon: 'inv_misc_book_09' },
+  { id: 'buffs', label: 'Buffs', icon: 'spell_holy_wordfortitude' },
+  { id: 'upgrades', label: 'Upgrades', icon: 'inv_chest_plate03' },
+  { id: 'validate', label: 'Validation', icon: 'inv_misc_spyglass_01' },
+  { id: 'check', label: 'Addon check', icon: 'inv_misc_enggizmos_01' },
 ]
 
 const ACTIVE_KEY = 'wim.activeCharacter'
@@ -108,26 +111,17 @@ export default function App() {
               onClick={() => setScreen(s.id)}
               disabled={!active}
             >
+              {s.id === 'builder' && active && CLASS_ICON[active.character.class ?? ''] ? (
+                <GameIcon name={CLASS_ICON[active.character.class ?? '']} />
+              ) : (
+                s.icon && <GameIcon name={s.icon} />
+              )}
               {s.label}
             </button>
           ))}
         </nav>
 
         <div className="topbar-right">
-          {latest.length > 1 && active && (
-            <select
-              className="character-select"
-              value={active.character.key}
-              onChange={(e) => select(e.target.value)}
-              aria-label="Character"
-            >
-              {latest.map((snapshot) => (
-                <option key={snapshot.character.key} value={snapshot.character.key}>
-                  {snapshot.character.name} · {describe(snapshot)}
-                </option>
-              ))}
-            </select>
-          )}
           <button className="primary" onClick={() => setImporting(true)}>
             <Icon name="import" />
             Import
@@ -140,24 +134,48 @@ export default function App() {
           <div className="hero-inner">
             <ClassCrest snapshot={active} />
             <div className="hero-text">
-              <h1 className="hero-name">{active.character.name}</h1>
+              <Menu
+                className="character-menu"
+                closeOnPick
+                label={<h1 className="hero-name">{active.character.name}</h1>}
+              >
+                {latest.map((snapshot) => (
+                  <button
+                    key={snapshot.character.key}
+                    type="button"
+                    className={snapshot.character.key === active.character.key ? 'character-option on' : 'character-option'}
+                    style={{ ['--class' as string]: classColor(snapshot) }}
+                    onClick={() => select(snapshot.character.key)}
+                  >
+                    <ClassCrest snapshot={snapshot} />
+                    <span>
+                      <strong>{snapshot.character.name}</strong>
+                      <span className="muted small">
+                        {describe(snapshot)}
+                        {snapshot.character.realm ? ` · ${snapshot.character.realm}` : ''}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+                <button type="button" className="character-option add" onClick={() => setImporting(true)}>
+                  <Icon name="import" />
+                  <span>Import another character</span>
+                </button>
+              </Menu>
               <p className="hero-meta">
                 <strong>{describe(active)}</strong>
                 {active.character.realm ? ` · ${active.character.realm}` : ''}
               </p>
             </div>
-            <dl className="hero-facts">
-              <div>
-                <dt>Gear and bags read</dt>
-                <dd>{ago(active.exportedAt)}</dd>
-              </div>
-              <div>
-                <dt>Bank read</dt>
-                <dd className={active.bankScannedAt ? '' : 'warn-text'}>
-                  {active.bankScannedAt ? ago(active.bankScannedAt) : 'not yet'}
-                </dd>
-              </div>
-            </dl>
+            <p
+              className="hero-age"
+              title={`Gear and bags read ${ago(active.exportedAt)}. Bank read ${
+                active.bankScannedAt ? ago(active.bankScannedAt) : 'not yet'
+              }.`}
+            >
+              Updated {ago(active.exportedAt)}
+              {!active.bankScannedAt && <span className="warn-text"> · bank not read yet</span>}
+            </p>
           </div>
           {active.pending > 0 && (
             <p className="hero-inner warn-text small">{active.pending} items were still loading. Export again in game.</p>
@@ -234,6 +252,13 @@ function ClassCrest({ snapshot }: { snapshot: Snapshot }) {
   return (
     <span className="class-crest" aria-hidden="true">
       {snapshot.character.name.slice(0, 1)}
+      {CLASS_ICON[snapshot.character.class ?? ''] && (
+        <img
+          src={gameIconUrl(CLASS_ICON[snapshot.character.class ?? ''], 'large')}
+          alt=""
+          onError={(e) => e.currentTarget.remove()}
+        />
+      )}
     </span>
   )
 }

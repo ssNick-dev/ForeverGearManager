@@ -31,8 +31,14 @@ const GROUPS: { title: string; stats: string[] }[] = [
   { title: 'Defense', stats: ['defense', 'dodge', 'block', 'parry', 'armor', 'blockValue'] },
 ]
 const GROUPED = new Set(GROUPS.flatMap((g) => g.stats))
-const HEADLINE = ['health', 'armor', 'defense', 'hit']
 const SLOT = new Map(SET_SLOTS.map((s) => [s.id, s]))
+
+const TOTALS_HELP = {
+  tables:
+    'Totals are level 60 base stats for your class and race plus item stats, with base stat tables from WoWSims Forever. Talent and buff amounts come from the same game data.',
+  sheet:
+    "Hit, expertise, parry, block and Defense are worked out from items with the game's own conversion rates, which are the same at every level. Attributes, health, armor, crit and dodge depend on a per-level base that only the game knows, so those rows start from your character's own numbers at export and move with the gear you swap.",
+} as const
 
 const BASIS_TAG = { table: '', sheet: 'from sheet', rule: '', gear: 'items only' } as const
 
@@ -186,7 +192,7 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
           ) : item && canEnchant(slotId, item) ? (
             <span className="doll-enchant none">No enchant</span>
           ) : (
-            <span className="doll-label">{slot.label}</span>
+            !item && !disabled && <span className="doll-label">Empty</span>
           )}
         </span>
       </a>
@@ -218,16 +224,11 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
   return (
     <div className={picking ? 'builder picking' : 'builder'}>
       <div className="builder-bar">
-        {averageLevel !== undefined && (
-          <span className="fact" title="Average item level of this set">
-            Item level <strong>{averageLevel.toFixed(1)}</strong>
-          </span>
-        )}
         <button className="secondary" onClick={() => setSet(worn)} disabled={changed === 0}>
           Reset to equipped
         </button>
         <span className="muted bar-status">
-          {changed === 0 ? 'Matches your equipped gear' : `${changed} slot${changed === 1 ? '' : 's'} changed`}
+          {changed === 0 ? '' : `${changed} slot${changed === 1 ? '' : 's'} changed`}
         </span>
         {results.length > 0 && (
           <span className={short === 0 ? 'fact met' : 'fact short'}>
@@ -267,24 +268,12 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
             <div className="sheet-doll">
               <div className="doll-column">{LEFT.map((id) => slotButton(id, 'left'))}</div>
               <div className="sheet-center">
-                {HEADLINE.map((stat) => {
-                  const line = lineFor(stat)
-                  if (!line) return null
-                  return (
-                    <div key={stat} className={`headline ${stat}`} title={BASIS_HELP[line.basis]}>
-                      <span className="headline-mark" aria-hidden="true" />
-                      <span className="headline-text">
-                        <span className="headline-label">{statLabel(stat)}</span>
-                        <span className="headline-value">{show(line.value, line.unit)}</span>
-                      </span>
-                      {line.delta !== 0 && (
-                        <span className={line.delta > 0 ? 'gain small' : 'loss small'}>
-                          {(line.delta > 0 ? '+' : '−') + show(Math.abs(line.delta), line.unit)}
-                        </span>
-                      )}
-                    </div>
-                  )
-                })}
+                {averageLevel !== undefined && (
+                  <div className="sheet-ilvl" title="Average item level of this set">
+                    <span className="sheet-ilvl-value">{averageLevel.toFixed(1)}</span>
+                    <span className="sheet-ilvl-label">Item level</span>
+                  </div>
+                )}
                 <div className="doll-weapons">{WEAPONS.map((id) => slotButton(id, 'bottom'))}</div>
               </div>
               <div className="doll-column">{RIGHT.map((id) => slotButton(id, 'right'))}</div>
@@ -314,8 +303,10 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
                 and{' '}
                 <button type="button" className="link" onClick={() => onNavigate?.('buffs')}>
                   {auras.length} {auras.length === 1 ? 'buff' : 'buffs'}
-                </button>
-                . Change them on the Talents and Buffs tabs.
+                </button>{' '}
+                <span className="hint" title={TOTALS_HELP.tables}>
+                  ?
+                </span>
               </p>
             )}
             {usesTables && !exported && hasSheet && (
@@ -334,22 +325,14 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
                 </label>
               </>
             )}
-            <p className="muted small">
-              {usesTables ? (
-                <>
-                  Totals are level 60 base stats for your class and race plus item stats, with base stat tables
-                  from <a href="https://github.com/wowsims/forever">WoWSims Forever</a>. Talent and buff amounts
-                  come from the same game data.
-                </>
-              ) : (
-                <>
-                  Hit, expertise, parry, block and Defense are worked out from items with the game's own
-                  conversion rates, which are the same at every level. Attributes, health, armor, crit and dodge
-                  depend on a per-level base that only the game knows, so rows marked from sheet start from your
-                  character's own numbers at export and move with the gear you swap.
-                </>
-              )}
-            </p>
+{!usesTables && (
+              <p className="sheet-counted small">
+                Rows marked from sheet start from your character's own numbers at export{' '}
+                <span className="hint" title={TOTALS_HELP.sheet}>
+                  ?
+                </span>
+              </p>
+            )}
           </div>
         </section>
 
