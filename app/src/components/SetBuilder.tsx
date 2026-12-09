@@ -6,7 +6,7 @@ import {
   SET_SLOTS, statLines, toSaved, type GearSet,
 } from '../engine/sets'
 import { loadBuilder, saveBuilder, type BuilderState } from '../lib/builderStore'
-import { CLASS_COLORS, formatStat } from '../lib/format'
+import { formatStat } from '../lib/format'
 import { orderStatKeys, statLabel, statShort } from '../lib/stats'
 import { LOCATION_LABEL, type ItemInstance, type Snapshot } from '../lib/types'
 import { ItemIcon } from './ItemTile'
@@ -29,6 +29,7 @@ const GROUPS: { title: string; stats: string[] }[] = [
   { title: 'Defense', stats: ['defense', 'dodge', 'block', 'parry', 'armor', 'blockValue'] },
 ]
 const GROUPED = new Set(GROUPS.flatMap((g) => g.stats))
+const HEADLINE = ['health', 'armor', 'defense', 'hit']
 const SLOT = new Map(SET_SLOTS.map((s) => [s.id, s]))
 
 const BASIS_NOTE = {
@@ -75,6 +76,8 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
     stored.current ? fromSaved(stored.current, snapshot.items).set : worn,
   )
   const [activeSlot, setActiveSlot] = useState<string>('head')
+  // The list of owned items slides in when a slot is picked.
+  const [picking, setPicking] = useState(false)
   const [rankBy, setRankBy] = useState('')
   const [name, setName] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
@@ -85,6 +88,13 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
   useEffect(() => {
     saveBuilder(characterKey, { ...stored, current: toSaved(set, byUid) })
   }, [characterKey, stored, set, byUid])
+
+  useEffect(() => {
+    if (!picking) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPicking(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [picking])
 
   const extras = stored.includeSheetExtras ?? false
   const exported = snapshot.talents !== undefined || snapshot.auras !== undefined
@@ -176,17 +186,18 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
       <a
         key={slotId}
         role="button"
-        className={`doll-slot ${side}${activeSlot === slotId ? ' on' : ''}`}
+        className={`doll-slot ${side}${picking && activeSlot === slotId ? ' on' : ''}`}
         {...(item ? wowheadLink(item.itemId, item.link) : { href: '#' })}
         onClick={(e) => {
           // A plain click picks the slot; Ctrl or middle click opens Wowhead.
           if (e.ctrlKey || e.metaKey || e.shiftKey) return
           e.preventDefault()
           setActiveSlot(slotId)
+          setPicking(true)
         }}
         target="_blank"
         rel="noreferrer"
-        aria-pressed={activeSlot === slotId}
+        aria-pressed={picking && activeSlot === slotId}
         title={slot.label}
         onMouseEnter={(e) => item && setHover({ item, anchor: e.currentTarget.getBoundingClientRect() })}
         onMouseLeave={() => setHover(null)}
@@ -234,8 +245,21 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
   const short = results.filter((r) => !r.met).length
 
   return (
-    <div className="builder">
+    <div className={picking ? 'builder picking' : 'builder'}>
       <div className="builder-bar">
+        {averageLevel !== undefined && (
+          <span className="fact" title="Average item level of this set">
+            Item level <strong>{averageLevel.toFixed(1)}</strong>
+          </span>
+        )}
+        {results.length > 0 && (
+          <span className={short === 0 ? 'fact met' : 'fact short'}>
+            Baselines{' '}
+            <strong>
+              {results.length - short} of {results.length} met
+            </strong>
+          </span>
+        )}
         <button className="secondary" onClick={() => setSet(worn)} disabled={changed === 0}>
           Reset to equipped
         </button>
@@ -267,38 +291,32 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
       {notice && <p className="result-line">{notice}</p>}
 
       <div className="builder-grid">
-        <section className="panel sheet">
-          <header className="sheet-head">
-            <div>
-              <div className="sheet-name" style={{ color: CLASS_COLORS[snapshot.character.class ?? ''] }}>
-                {snapshot.character.name}
-              </div>
-              <div className="sheet-meta">
-                {[snapshot.character.level && `Level ${snapshot.character.level}`, snapshot.character.raceName, snapshot.character.className]
-                  .filter(Boolean)
-                  .join(' ')}
-              </div>
-            </div>
-            <div className="sheet-badges">
-              {results.length > 0 && (
-                <span className={short === 0 ? 'verdict met' : 'verdict'}>
-                  {short === 0 ? 'All baselines met' : `${short} baseline${short === 1 ? '' : 's'} short`}
-                </span>
-              )}
-              {averageLevel !== undefined && (
-                <span className="sheet-ilvl" title="Average item level of this set">
-                  <span className="sheet-ilvl-label">Item level</span>
-                  <span className="sheet-ilvl-value">{averageLevel.toFixed(1)}</span>
-                </span>
-              )}
-            </div>
-          </header>
-
+        <section className="sheet">
           <div className="sheet-body">
             <div className="sheet-doll">
               <div className="doll-column">{LEFT.map((id) => slotButton(id, 'left'))}</div>
+              <div className="sheet-center">
+                {HEADLINE.map((stat) => {
+                  const line = lineFor(stat)
+                  if (!line) return null
+                  return (
+                    <div key={stat} className={`headline ${stat}`} title={BASIS_HELP[line.basis]}>
+                      <span className="headline-mark" aria-hidden="true" />
+                      <span className="headline-text">
+                        <span className="headline-label">{statLabel(stat)}</span>
+                        <span className="headline-value">{show(line.value, line.unit)}</span>
+                      </span>
+                      {line.delta !== 0 && (
+                        <span className={line.delta > 0 ? 'gain small' : 'loss small'}>
+                          {(line.delta > 0 ? '+' : '−') + show(Math.abs(line.delta), line.unit)}
+                        </span>
+                      )}
+                    </div>
+                  )
+                })}
+                <div className="doll-weapons">{WEAPONS.map((id) => slotButton(id, 'bottom'))}</div>
+              </div>
               <div className="doll-column">{RIGHT.map((id) => slotButton(id, 'right'))}</div>
-              <div className="doll-weapons">{WEAPONS.map((id) => slotButton(id, 'bottom'))}</div>
             </div>
 
             <div className="sheet-stats">
@@ -430,7 +448,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
         </section>
 
         <div className="builder-side">
-          <section className="panel picker">
+          <section className="panel picker" aria-hidden={!picking}>
           <header className="panel-head">
             <h2>{SLOT.get(activeSlot)!.label}</h2>
             <label className="sort-label">
@@ -445,6 +463,9 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
               </select>
             </label>
           </header>
+          <button className="ghost picker-close" onClick={() => setPicking(false)} aria-label="Close the item list">
+            ✕
+          </button>
           {activeSlot === 'offHand' && blocked ? (
             <p className="muted">The main hand holds a two-handed weapon. Choose a one-handed weapon there first.</p>
           ) : (
@@ -581,7 +602,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
         </div>
       </div>
 
-      {hover && <ItemTooltip item={hover.item} anchor={hover.anchor} equipped={current !== hover.item ? current : undefined} />}
+      {hover && <ItemTooltip item={hover.item} anchor={hover.anchor} equipped={picking && current !== hover.item && candidates(activeSlot, [hover.item]).length > 0 ? current : undefined} />}
     </div>
   )
 }
