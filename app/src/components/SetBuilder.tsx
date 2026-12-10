@@ -221,7 +221,7 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
   }
 
   const statRow = (line: (typeof lines)[number]) => (
-    <div key={line.stat} className="stat-row" title={BASIS_HELP[line.basis]}>
+    <div key={line.stat} className="stat-row" data-stat={line.stat} title={BASIS_HELP[line.basis]}>
       <span className="stat-name">
         {statLabel(line.stat)}
         {BASIS_TAG[line.basis] && <span className="muted small"> {BASIS_TAG[line.basis]}</span>}
