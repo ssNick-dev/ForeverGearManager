@@ -3512,3 +3512,7 @@ body {
 .stat-row[data-stat='intellect'] { --ring: #c05cff; }
 .stat-row[data-stat='spirit'] { --ring: #5aa7ff; }
 .stat-row[data-stat='crit'] { --ring: #ff3b30; }
+
+/* Item names that open a tooltip */
+.item-name { cursor: help; }
+.item-name:focus-visible { outline: 1px solid var(--gold-line); outline-offset: 2px; }

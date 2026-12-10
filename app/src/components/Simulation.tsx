@@ -9,6 +9,7 @@ import {
 } from '../engine/simRequest'
 import { CANCELLED, loadSimDb, runSims, warmSimulator, type SimRun } from '../lib/simRunner'
 import type { ItemInstance, Snapshot } from '../lib/types'
+import { ItemName } from './ItemName'
 
 /** A quick run: enough fights to tell sets apart, a fraction of the wait of WoWSims' own count. */
 const QUICK_ITERATIONS = 1000
@@ -18,16 +19,27 @@ const TRIAL_ITERATIONS = 300
 const TRIAL_LIMIT = Infinity
 const PICK = 'Simulation pick'
 
+/** One slot of a set that differs from the set it is compared with. */
+interface Difference {
+  slot: string
+  item?: ItemInstance
+  /** What the compared set has in that slot. */
+  from?: ItemInstance
+}
+
 interface Row {
   label: string
-  detail: string
+  detail: Difference[]
   set: GearSet
   outcome?: SimOutcome
 }
 
-function describeDifference(set: GearSet, from: GearSet, names: (uid: string | undefined) => string): string {
-  const parts = SET_SLOTS.filter((slot) => set[slot.id] !== from[slot.id]).map((slot) => `${slot.label}: ${names(set[slot.id])}`)
-  return parts.join(', ')
+function describeDifference(set: GearSet, from: GearSet, byUid: Map<string, ItemInstance>): Difference[] {
+  return SET_SLOTS.filter((slot) => set[slot.id] !== from[slot.id]).map((slot) => ({
+    slot: slot.label,
+    item: set[slot.id] ? byUid.get(set[slot.id]!) : undefined,
+    from: from[slot.id] ? byUid.get(from[slot.id]!) : undefined,
+  }))
 }
 
 function Value({ outcome, by, digits = 0 }: { outcome?: SimOutcome; by: RankBy; digits?: number }) {
@@ -115,13 +127,13 @@ export function Simulation({
 
   const names = (uid: string | undefined) => (uid ? byUid.get(uid)?.name ?? 'Unknown item' : 'Empty')
   const rows: Row[] = useMemo(() => {
-    const list: Row[] = [{ label: 'Equipped', detail: '', set: current.set }]
+    const list: Row[] = [{ label: 'Equipped', detail: [], set: current.set }]
     const key = (set: GearSet) => SET_SLOTS.map((s) => set[s.id] ?? '').join('|')
     top.forEach((score, index) => {
       if (key(score.set) === key(current.set)) return
       list.push({
         label: index === 0 ? 'Best set' : `Alternative ${index}`,
-        detail: index === 0 ? '' : describeDifference(score.set, top[0].set, names),
+        detail: index === 0 ? [] : describeDifference(score.set, top[0].set, byUid),
         set: score.set,
       })
     })
@@ -217,7 +229,7 @@ export function Simulation({
             const checked = await simulate([combined.set], iterations, 'Checking the combined result')
             // Kept only when the full run confirms it against the set it started from.
             if (provenSwaps(first.outcomes[start], [proven[0].trial], [checked.outcomes[0]], rankBy).length > 0) {
-              pick = { label: PICK, detail: describeDifference(combined.set, base, names), set: combined.set, outcome: checked.outcomes[0] }
+              pick = { label: PICK, detail: describeDifference(combined.set, base, byUid), set: combined.set, outcome: checked.outcomes[0] }
               verdict = `The simulation improved on ${baseName}: ${swaps}. Stat weights cannot see effects such as a chance on hit, so the simulator tried those items in a fight.`
             } else {
               verdict = `Best in the simulation is ${baseName}. Some swaps looked better in short trials (${swaps}) but not over the full run.`
@@ -351,7 +363,16 @@ export function Simulation({
             <tr key={row.label} className={shown && index === 0 ? 'sim-first' : undefined}>
               <td>
                 {row.label}
-                {row.detail && <div className="muted small">{row.detail}</div>}
+                {row.detail.length > 0 && (
+                  <div className="muted small">
+                    {row.detail.map((d, i) => (
+                      <span key={d.slot}>
+                        {i > 0 && ', '}
+                        {d.slot}: <ItemName item={d.item} compare={d.from} />
+                      </span>
+                    ))}
+                  </div>
+                )}
               </td>
               {columns.map((c) => (
                 <td key={c.id} className={c.id === rankBy ? 'num sim-ranked' : 'num'}>
