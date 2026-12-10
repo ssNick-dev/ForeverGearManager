@@ -3308,3 +3308,112 @@ html {
 .hero-guild {
   color: var(--gold-text);
 }
+
+/* ---------- Buffs: icons only, everything on one screen ---------- */
+
+.buffs {
+  gap: 12px;
+}
+
+.buffs-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.buffs-bar h2 {
+  margin: 0;
+}
+
+.buffs-bar input {
+  flex: 0 1 260px;
+  min-width: 0;
+}
+
+.buffs-bar .talent-actions {
+  margin-left: auto;
+}
+
+.buff-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+  align-items: flex-start;
+}
+
+.buff-section {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.buff-section h3 {
+  margin: 0 0 6px;
+}
+
+.buff-section .buff-count {
+  margin-left: 6px;
+}
+
+.buff-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.buff-tile {
+  flex: none;
+  box-sizing: content-box;
+  display: grid;
+  place-items: center;
+  width: var(--icon);
+  height: var(--icon);
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: #08090b center / cover no-repeat;
+  color: var(--muted);
+  font: 600 16px/1 var(--body);
+  cursor: pointer;
+  /* Not counted: dimmed, as a buff you do not have. */
+  filter: grayscale(0.85) brightness(0.55);
+  transition: filter var(--fast), border-color var(--fast);
+}
+
+.buff-tile:hover {
+  filter: grayscale(0.3) brightness(0.9);
+}
+
+.buff-tile.on {
+  filter: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold);
+}
+
+.tip-line.muted {
+  color: var(--muted);
+}
+
+.tip-line.warn {
+  color: var(--bad);
+}
+
+/* Character menu: removing a character sits at the bottom, away from the list. */
+.character-option.add {
+  border-radius: 0;
+}
+
+.character-option.remove {
+  color: var(--bad);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r) var(--r);
+  font-size: 12.5px;
+}
+
+.hero-confirm {
+  color: var(--text);
+}
+
+.hero-age[hidden] {
+  display: none;
+}

@@ -6,6 +6,7 @@ import { formatStat } from '../lib/format'
 import { dbIconUrl, loadItemDb, type DbItem, type ItemDb, type SourceKind } from '../lib/itemdb'
 import { orderStatKeys, statLabel, statShort } from '../lib/stats'
 import type { Snapshot } from '../lib/types'
+import { HoverTip, type Tip, type TipLine } from './HoverTip'
 
 const SOURCES: { id: SourceKind | 'unknown'; label: string }[] = [
   { id: 'drop', label: 'Drops' },
@@ -66,6 +67,7 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
   const [stored, setStored] = useState<Stored>(() => load(characterKey))
   const [slotId, setSlotId] = useState('head')
   const [editing, setEditing] = useState(false)
+  const [tip, setTip] = useState<Tip | null>(null)
 
   useEffect(() => {
     let live = true
@@ -296,7 +298,16 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
                   return (
                     <tr key={u.item.id} className={blocked ? 'dim' : ''}>
                       <td>
-                        <a className={`upgrade-item q${u.item.q}`} href={`https://www.wowhead.com/forever/item=${u.item.id}`} target="_blank" rel="noreferrer">
+                        <a
+                          className={`upgrade-item q${u.item.q}`}
+                          href={`https://www.wowhead.com/forever/item=${u.item.id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          onMouseEnter={(e) =>
+                            setTip(dbItemTip(u.item, (e.currentTarget.querySelector('.mini-tile') ?? e.currentTarget).getBoundingClientRect(), blocked))
+                          }
+                          onMouseLeave={() => setTip(null)}
+                        >
                           <span className="mini-tile">
                             <Icon item={u.item} />
                           </span>
@@ -351,6 +362,39 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
           </p>
         </section>
       </div>
+      {tip && <HoverTip tip={tip} />}
     </div>
   )
+}
+
+const ARMOR_TYPES = ['', 'Cloth', 'Leather', 'Mail', 'Plate']
+const QUALITY = ['Poor', 'Common', 'Uncommon', 'Rare', 'Epic', 'Legendary']
+
+/** A tooltip for an item from the database, built from what the database holds about it. */
+function dbItemTip(item: DbItem, anchor: DOMRect, blocked: string | undefined): Tip {
+  const lines: TipLine[] = []
+  if (item.u) lines.push({ text: 'Unique' })
+  const kind = item.w && item.w !== 'Held' ? item.w : item.a ? ARMOR_TYPES[item.a] : undefined
+  lines.push({ text: item.s, right: kind })
+  if (item.d) lines.push({ text: `${item.d[0]} - ${item.d[1]} Damage`, right: item.sp ? `Speed ${item.sp.toFixed(2)}` : undefined })
+  for (const stat of orderStatKeys(Object.keys(item.st))) {
+    const value = item.st[stat]
+    if (stat === 'dps') lines.push({ text: `(${value.toFixed(1)} damage per second)` })
+    else if (stat === 'armor') lines.push({ text: `${formatStat(value)} Armor` })
+    else lines.push({ text: `${value > 0 ? '+' : ''}${formatStat(value)} ${statLabel(stat)}` })
+  }
+  if (item.c) lines.push({ text: `Classes: ${item.c.map((c) => c[0] + c.slice(1).toLowerCase()).join(', ')}` })
+  if (item.r) lines.push({ text: `Requires Level ${item.r}` })
+  if (item.set) lines.push({ text: item.set, tone: 'effect' })
+  if (item.fx) lines.push({ text: 'Has an on-hit, on-equip or on-use effect. Its text is on Wowhead (click the item).', tone: 'effect' })
+  if (item.sfx) lines.push({ text: 'Comes with a random enchantment on top of these stats.', tone: 'effect' })
+  if (blocked) lines.push({ text: blocked[0].toUpperCase() + blocked.slice(1), tone: 'warn' })
+  for (const [sourceKind, text] of (item.src ?? []).slice(0, 3)) lines.push({ text: `${SOURCE_LABEL[sourceKind]}: ${text}`, tone: 'muted' })
+  return {
+    anchor,
+    title: item.n,
+    titleClass: `q${item.q}`,
+    meta: [QUALITY[item.q], `Item level ${item.l}`].filter(Boolean).join(' · '),
+    lines,
+  }
 }
