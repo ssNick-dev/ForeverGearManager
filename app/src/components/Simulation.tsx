@@ -7,6 +7,8 @@ import {
   buildSimRequest, margin, RANKINGS, rankValue, readSimResult, SIM_SOURCE, SIM_TARGET_LEVEL, simSetups, SITE_ITERATIONS,
   type RankBy, type SimOutcome,
 } from '../engine/simRequest'
+import { loadBuilder, saveBuilder } from '../lib/builderStore'
+import { useRemembered } from '../lib/remember'
 import { CANCELLED, loadSimDb, runSims, warmSimulator, type SimRun } from '../lib/simRunner'
 import type { ItemInstance, Snapshot } from '../lib/types'
 import { ItemName } from './ItemName'
@@ -25,6 +27,21 @@ interface Difference {
   item?: ItemInstance
   /** What the compared set has in that slot. */
   from?: ItemInstance
+}
+
+/** What a simulated set must keep to count. */
+interface Limits {
+  tps?: number
+  dps?: number
+  dtps?: number
+}
+
+function meets(outcome: SimOutcome, limits: Limits): boolean {
+  return (
+    (limits.tps === undefined || outcome.tps.avg >= limits.tps) &&
+    (limits.dps === undefined || outcome.dps.avg >= limits.dps) &&
+    (limits.dtps === undefined || outcome.dtps.avg <= limits.dtps)
+  )
 }
 
 interface Row {
@@ -57,8 +74,26 @@ function Value({ outcome, by, digits = 0 }: { outcome?: SimOutcome; by: RankBy; 
  * Runs the optimizer's best few sets, and the equipped one, through the WoWSims
  * simulator and ranks them by what happened in the simulated fights.
  */
-export function Simulation({
-  snapshot, current, top, talents, buffs, goals, unusable, goalHint, stale, onOpen,
+export function Simulation(props: Parameters<typeof SimulationPanel>[0]) {
+  // Decided out here so the panel below always runs the same hooks.
+  if (simSetups(props.snapshot).length === 0) {
+    return (
+      <section className="panel">
+        <header className="panel-head">
+          <h2>Simulated fights</h2>
+        </header>
+        <p className="muted">
+          The WoWSims simulation is set up for Warriors so far. For this class the optimizer ranks sets by stat weights
+          and your stat priorities.
+        </p>
+      </section>
+    )
+  }
+  return <SimulationPanel {...props} />
+}
+
+function SimulationPanel({
+  snapshot, current, top, talents, buffs, goals, unusable, goalHint, stale, onOpen, onWinner,
 }: {
   snapshot: Snapshot
   current: SetScore
@@ -75,7 +110,11 @@ export function Simulation({
   goalHint: string
   stale: boolean
   onOpen: (set: GearSet) => void
+  /** Told which set the simulation ranks first within the limits; null while there is no result. */
+  onWinner?: (winner: { set: GearSet; label: string; by: string } | null) => void
 }) {
+  const characterKey = snapshot.character.key
+  const memory = `sim:${snapshot.uid}`
   const setups = useMemo(() => simSetups(snapshot), [snapshot])
   const byUid = useMemo(() => itemsByUid(snapshot.items), [snapshot])
   const guess = useMemo(() => {
@@ -86,21 +125,31 @@ export function Simulation({
       : hint.includes('arms') ? 'arms' : hint.includes('2h') ? 'fury-2h' : hint === '' ? 'protection' : 'fury'
     return setups.find((s) => s.id.endsWith(`-${wanted}`)) ?? setups[0]
   }, [setups, goalHint, byUid, current])
-  const [setupId, setSetupId] = useState<string | undefined>(undefined)
+  const [setupId, setSetupId] = useRemembered<string | undefined>(`${memory}:setup`, undefined)
   const setup = setups.find((s) => s.id === setupId) ?? guess
-  const [rankChoice, setRankChoice] = useState<RankBy | undefined>(undefined)
+  const [rankChoice, setRankChoice] = useRemembered<RankBy | undefined>(`${memory}:rank`, undefined)
   const rankBy: RankBy = rankChoice ?? (setup?.tank ? (goalHint.includes('effective health') ? 'dtps' : 'tps') : 'dps')
-  const [iterations, setIterations] = useState(QUICK_ITERATIONS)
-  const [outcomes, setOutcomes] = useState<{
+  const [iterations, setIterations] = useRemembered(`${memory}:fights`, QUICK_ITERATIONS)
+  const [limits, setLimitState] = useState<Limits>(() => loadBuilder(characterKey).simLimits ?? {})
+  const setLimit = (id: keyof Limits, text: string) => {
+    const value = Number(text)
+    const next = { ...limits, [id]: text.trim() !== '' && Number.isFinite(value) && value > 0 ? value : undefined }
+    setLimitState(next)
+    // Read again at save time: other screens keep their own fields in the same record.
+    saveBuilder(characterKey, { ...loadBuilder(characterKey), simLimits: next })
+  }
+  const limitKey = JSON.stringify([limits.tps ?? 0, limits.dps ?? 0, limits.dtps ?? 0])
+  const [outcomes, setOutcomes] = useRemembered<{
     key: string
     rows: (SimOutcome | undefined)[]
     notes: string[]
     /** The set the simulation itself arrived at, when it beats the search's best. */
     pick?: Row
     verdict: string
-    /** The ranking the pick was made for. */
+    /** The ranking and the limits the pick was made for. */
     rankedBy: RankBy
-  } | null>(null)
+    limits: string
+  } | null>(`${memory}:result`, null)
   const [progress, setProgress] = useState<{
     /** What the run is doing now. */
     text: string
@@ -140,22 +189,8 @@ export function Simulation({
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, top, byUid])
-  const runKey = JSON.stringify([rows.map((r) => r.set), setup?.id, talents, buffs])
+  const runKey = JSON.stringify([snapshot.uid, rows.map((r) => r.set), setup?.id, talents, buffs])
   const shown = outcomes && outcomes.key === runKey ? outcomes : null
-
-  if (!setup) {
-    return (
-      <section className="panel">
-        <header className="panel-head">
-          <h2>Simulated fights</h2>
-        </header>
-        <p className="muted">
-          The WoWSims simulation is set up for Warriors so far. For this class the optimizer ranks sets by stat weights
-          and your stat priorities.
-        </p>
-      </section>
-    )
-  }
 
   async function run() {
     if (!setup) return
@@ -208,8 +243,12 @@ export function Simulation({
       if (start < 0) start = 0
       rows.forEach((row, index) => {
         if (scoreSet(row.set, snapshot, goals, undefined, byUid).shortfall > allowed) return
-        if (better(first.outcomes[index], first.outcomes[start]) > 0) start = index
+        const fits = meets(first.outcomes[index], limits)
+        const startFits = meets(first.outcomes[start], limits)
+        // A set inside the limits always goes before one outside them.
+        if (fits !== startFits ? fits : better(first.outcomes[index], first.outcomes[start]) > 0) start = index
       })
+      const baseFits = meets(first.outcomes[start], limits)
       const base = rows[start].set
       const baseName = rows[start].label === 'Equipped' ? 'what you have equipped' : `the ${rows[start].label.toLowerCase()}`
       const { trials, skipped } = trialSwaps(snapshot, base, current.set, db, goals, unusable, TRIAL_LIMIT)
@@ -218,7 +257,10 @@ export function Simulation({
       let verdict = `Best in the simulation is ${baseName}. No single item swap beats it by more than chance.`
       if (trials.length > 0) {
         const tried = await simulate([base, ...trials.map((t) => t.set)], trialFights, 'Trying single item swaps')
-        const proven = provenSwaps(tried.outcomes[0], trials, tried.outcomes.slice(1), rankBy)
+        // A swap that takes a set inside the limits outside them is not an improvement.
+        const proven = provenSwaps(tried.outcomes[0], trials, tried.outcomes.slice(1), rankBy).filter(
+          (p) => !baseFits || meets(tried.outcomes[1 + trials.indexOf(p.trial)], limits),
+        )
         if (proven.length > 0) {
           const combined = combineSwaps(snapshot, base, proven, goals)
           const key = (set: GearSet) => SET_SLOTS.map((slot) => set[slot.id] ?? '').join('|')
@@ -228,7 +270,7 @@ export function Simulation({
             planned += iterations
             const checked = await simulate([combined.set], iterations, 'Checking the combined result')
             // Kept only when the full run confirms it against the set it started from.
-            if (provenSwaps(first.outcomes[start], [proven[0].trial], [checked.outcomes[0]], rankBy).length > 0) {
+            if (provenSwaps(first.outcomes[start], [proven[0].trial], [checked.outcomes[0]], rankBy).length > 0 && (!baseFits || meets(checked.outcomes[0], limits))) {
               pick = { label: PICK, detail: describeDifference(combined.set, base, byUid), set: combined.set, outcome: checked.outcomes[0] }
               verdict = `The simulation improved on ${baseName}: ${swaps}. Stat weights cannot see effects such as a chance on hit, so the simulator tried those items in a fight.`
             } else {
@@ -242,8 +284,9 @@ export function Simulation({
         rows: first.outcomes,
         notes: [...new Set([...first.notes, ...(skipped > 0 ? [`${skipped} more swaps were not tried, to keep the wait short.`] : [])])],
         pick,
-        verdict,
+        verdict: baseFits ? verdict : `No simulated set keeps your limits. ${verdict}`,
         rankedBy: rankBy,
+        limits: limitKey,
       })
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
@@ -256,14 +299,22 @@ export function Simulation({
 
   const ranking = RANKINGS.find((r) => r.id === rankBy)!
   const order = rows.map((row, index) => ({ row, outcome: shown?.rows[index] }))
-  const samePick = shown?.rankedBy === rankBy
+  const samePick = shown?.rankedBy === rankBy && shown?.limits === limitKey
   if (shown?.pick && samePick) order.push({ row: shown.pick, outcome: shown.pick.outcome })
   if (shown) {
     order.sort((a, b) => {
+      const fits = Number(meets(b.outcome!, limits)) - Number(meets(a.outcome!, limits))
+      if (fits !== 0) return fits
       const diff = rankValue(a.outcome!, rankBy) - rankValue(b.outcome!, rankBy)
       return ranking.lowerIsBetter ? diff : -diff
     })
   }
+  const winner = shown && order[0]?.outcome && meets(order[0].outcome, limits) ? order[0].row : undefined
+  const winnerKey = winner ? `${winner.label}|${SET_SLOTS.map((slot) => winner.set[slot.id] ?? '').join('|')}|${rankBy}` : ''
+  useEffect(() => {
+    onWinner?.(winner && !stale ? { set: winner.set, label: winner.label, by: ranking.label.toLowerCase() } : null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [winnerKey, stale])
   const healing = Number((setup.player.healingModel as { hps?: number } | undefined)?.hps ?? 0)
   const columns: { id: RankBy; label: string; digits: number; hint: string }[] = setup.tank
     ? [
@@ -321,6 +372,19 @@ export function Simulation({
             <option value={SITE_ITERATIONS}>{SITE_ITERATIONS.toLocaleString()} (as on the WoWSims site)</option>
           </select>
         </label>
+        {(setup.tank ? (['tps', 'dps', 'dtps'] as const) : (['dps', 'tps'] as const)).map((id) => (
+          <label key={id} className="sim-limit">
+            <span className="muted small">{id === 'tps' ? 'Min threat / s' : id === 'dps' ? 'Min damage / s' : 'Max taken / s'}</span>
+            <input
+              type="number"
+              min={0}
+              inputMode="numeric"
+              placeholder="Any"
+              value={limits[id] ?? ''}
+              onChange={(e) => setLimit(id, e.target.value)}
+            />
+          </label>
+        ))}
         {/* One button in one place: it turns into Stop while a run is going. */}
         {progress ? (
           <button type="button" className="secondary" onClick={() => running.current?.cancel()}>
@@ -360,7 +424,11 @@ export function Simulation({
         </thead>
         <tbody>
           {order.map(({ row, outcome }, index) => (
-            <tr key={row.label} className={shown && index === 0 ? 'sim-first' : undefined}>
+            <tr
+              key={row.label}
+              className={outcome && !meets(outcome, limits) ? 'sim-outside' : shown && index === 0 ? 'sim-first' : undefined}
+              title={outcome && !meets(outcome, limits) ? 'Outside your limits.' : undefined}
+            >
               <td>
                 {row.label}
                 {row.detail.length > 0 && (

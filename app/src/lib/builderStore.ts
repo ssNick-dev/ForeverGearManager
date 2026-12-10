@@ -24,6 +24,8 @@ export interface BuilderState {
   plannedBuffs?: number[]
   /** Goal the optimizer ranks sets by: a weights preset id, or 'priorities'. */
   optimizeFor?: string
+  /** Limits a simulated set must keep: least threat and damage per second, most damage taken per second. */
+  simLimits?: { tps?: number; dps?: number; dtps?: number }
 }
 
 function readGoals(parsed: { goals?: unknown; baselines?: unknown }): StatGoal[] {
@@ -62,6 +64,7 @@ export function loadBuilder(characterKey: string): BuilderState {
         plannedTalents: typeof parsed.plannedTalents === 'string' ? parsed.plannedTalents : undefined,
         plannedBuffs: Array.isArray(parsed.plannedBuffs) ? parsed.plannedBuffs.filter((x: unknown) => typeof x === 'number') : undefined,
         optimizeFor: typeof parsed.optimizeFor === 'string' ? parsed.optimizeFor : undefined,
+        simLimits: parsed.simLimits && typeof parsed.simLimits === 'object' ? parsed.simLimits : undefined,
       }
     }
   } catch {

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { exportedBuffIds, withPlannedBuffs } from '../engine/buffPlan'
-import { effectiveHealth, optimize, type OptimizeResult } from '../engine/optimizer'
+import { effectiveHealth, optimize, scoreSet, type OptimizeResult } from '../engine/optimizer'
 import { SIM_TARGET_LEVEL } from '../engine/simRequest'
 import { equippedSet, itemsByUid, SET_SLOTS, statLines, toSaved, type GearSet, type StatGoal } from '../engine/sets'
 import { pointsFromTalents, pointsToString, withPlannedTalents } from '../engine/talentPlan'
 import { goalsFor, unusable, WEIGHTS_SOURCE } from '../engine/upgrades'
 import { loadBuilder, saveBuilder } from '../lib/builderStore'
+import { useRemembered } from '../lib/remember'
 import { formatStat } from '../lib/format'
 import { loadItemDb, type DbItem } from '../lib/itemdb'
 import { orderStatKeys, statLabel } from '../lib/stats'
@@ -33,7 +34,9 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
   const characterKey = snapshot.character.key
   const [stored, setStored] = useState(() => loadBuilder(characterKey))
   const [db, setDb] = useState<Map<number, DbItem> | null>(null)
-  const [result, setResult] = useState<{ answer: OptimizeResult; inputs: string } | null>(null)
+  // Kept while the page is open, so the result is still there after a look at another tab.
+  const [result, setResult] = useRemembered<{ answer: OptimizeResult; inputs: string } | null>(`optimizer:${snapshot.uid}`, null)
+  const [simWinner, setSimWinner] = useState<{ set: GearSet; label: string; by: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -95,7 +98,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
   }
 
   function useSet() {
-    if (result) openSet(result.answer.best.set)
+    if (result) openSet(proven?.set ?? result.answer.best.set)
   }
 
   // What the simulator is told: the talents and buffs the two tabs hold.
@@ -106,13 +109,26 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
   const buffIds = useMemo(() => stored.plannedBuffs ?? exportedBuffIds(snapshot), [stored.plannedBuffs, snapshot])
 
   const answer = result?.answer
+  // Once fights are simulated, what is recommended is the set that did best in them, not the stat-weight estimate.
+  const proven = useMemo(() => {
+    if (!simWinner || !answer) return undefined
+    const lines = scoreSet(simWinner.set, planned, goals, undefined, byUid).lines
+    const changes = SET_SLOTS.filter((slot) => simWinner.set[slot.id] !== answer.current.set[slot.id]).map((slot) => ({
+      slotId: slot.id,
+      from: answer.current.set[slot.id] ? byUid.get(answer.current.set[slot.id]!) : undefined,
+      to: simWinner.set[slot.id] ? byUid.get(simWinner.set[slot.id]!) : undefined,
+    }))
+    return { ...simWinner, lines, changes }
+  }, [simWinner, answer, planned, goals, byUid])
+  const shownChanges = proven?.changes ?? answer?.changes ?? []
+  const shownLines = proven?.lines ?? answer?.best.lines ?? []
   const stale = result !== null && result.inputs !== inputs
   const missed = answer?.best.goals.filter((g) => g.on && g.short > 0) ?? []
   const minimums = answer?.best.goals.filter((g) => g.on && g.min !== undefined) ?? []
   const statRows = answer
     ? orderStatKeys(answer.best.lines.map((l) => l.stat)).map((stat) => {
         const now = answer.current.lines.find((l) => l.stat === stat)
-        const best = answer.best.lines.find((l) => l.stat === stat)!
+        const best = shownLines.find((l) => l.stat === stat) ?? answer.best.lines.find((l) => l.stat === stat)!
         return { stat, unit: best.unit, now: now?.value ?? 0, best: best.value }
       })
     : []
@@ -183,8 +199,16 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
           <>
             <section className={stale ? 'panel optimizer-result stale' : 'panel optimizer-result'}>
               <header className="panel-head">
-                <h2>Best set</h2>
-                <button type="button" className="secondary" disabled={answer.changes.length === 0} onClick={useSet}>
+                <h2>
+                  Best set{' '}
+                  <span
+                    className="hint"
+                    title="Before you simulate, this is the estimate from stat weights, which cannot see effects such as a chance on hit. After you simulate, it is the set that did best in the simulated fights for the ranking you chose, within your limits."
+                  >
+                    ?
+                  </span>
+                </h2>
+                <button type="button" className="secondary" disabled={shownChanges.length === 0} onClick={useSet}>
                   Open in Character
                 </button>
               </header>
@@ -195,7 +219,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
                     ? `All ${minimums.length} ${minimums.length === 1 ? 'minimum is' : 'minimums are'} met.`
                     : 'No minimums are set, so only the goal decides.'}
               </p>
-              {byHealth && (
+              {byHealth && !proven && (
                 <p>
                   Effective health <span className="num-text">{Math.round(answer.current.score).toLocaleString()}</span> equipped,{' '}
                   <span className="num-text">{Math.round(answer.best.score).toLocaleString()}</span> best{' '}
@@ -204,7 +228,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
                   </span>
                 </p>
               )}
-              {chosen && (
+              {chosen && !proven && (
                 <p>
                   Goal value <span className="num-text">{answer.current.score.toFixed(1)}</span> equipped,{' '}
                   <span className="num-text">{answer.best.score.toFixed(1)}</span> best{' '}
@@ -213,7 +237,14 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
                   </span>
                 </p>
               )}
-              {answer.changes.length === 0 ? (
+              <p className={proven ? 'gain' : 'muted'}>
+                {proven
+                  ? proven.label === 'Equipped'
+                    ? `Simulated: what you have equipped did best, ranked by ${proven.by}.`
+                    : `Simulated: this set did best, ranked by ${proven.by}.`
+                  : 'Estimate from stat weights. Simulate below to test it in a fight.'}
+              </p>
+              {shownChanges.length === 0 ? (
                 <p className="muted">What you have equipped is already the best set found.</p>
               ) : (
                 <table className="plain optimizer-table">
@@ -226,7 +257,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
                     </tr>
                   </thead>
                   <tbody>
-                    {answer.changes.map((c) => (
+                    {shownChanges.map((c) => (
                       <tr key={c.slotId}>
                         <td>{SET_SLOTS.find((s) => s.id === c.slotId)?.label}</td>
                         <td>
@@ -257,6 +288,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
               goalHint={chosen ? `${chosen.spec} ${chosen.label}` : byHealth ? 'protection effective health' : ''}
               stale={stale}
               onOpen={openSet}
+              onWinner={setSimWinner}
             />
 
             <section className={stale ? 'panel optimizer-result stale' : 'panel optimizer-result'}>
