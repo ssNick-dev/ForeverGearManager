@@ -1,4 +1,5 @@
 import type { SavedSet, StatGoal } from '../engine/sets'
+import { legacyKey } from './importer'
 
 // The set being built, its baselines and saved sets, per character. Kept in
 // localStorage: small, and losing it costs a few clicks, not data.
@@ -45,7 +46,9 @@ const key = (characterKey: string) => `wim.builder.v1.${characterKey}`
 
 export function loadBuilder(characterKey: string): BuilderState {
   try {
-    const parsed = JSON.parse(localStorage.getItem(key(characterKey)) ?? 'null')
+    // A two-name character's settings may still sit under its old key, from before the last name was part of it.
+    const old = legacyKey(characterKey)
+    const parsed = JSON.parse(localStorage.getItem(key(characterKey)) ?? (old ? localStorage.getItem(key(old)) : null) ?? 'null')
     if (parsed && typeof parsed === 'object') {
       return {
         current: parsed.current,

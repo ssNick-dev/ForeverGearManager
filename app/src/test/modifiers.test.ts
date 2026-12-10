@@ -130,7 +130,7 @@ describe('addon export of talents and buffs', () => {
   `))
 
   it('carries talents with their place in the tree', () => {
-    expect(snapshot.addonVersion).toBe('0.1.6')
+    expect(snapshot.addonVersion).toBe('0.1.7')
     expect(snapshot.talents).toHaveLength(6)
     expect(snapshot.talents).toContainEqual({ tab: 2, tabName: 'Fury', index: 2, name: 'Cruelty', tier: 1, column: 3, rank: 5, maxRank: 5 })
     expect(talentSummary('WARRIOR', snapshot.talents)).toBe('2 / 5 / 10')

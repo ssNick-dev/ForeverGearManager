@@ -14,7 +14,7 @@ import { Upgrades } from './components/Upgrades'
 import { Validation } from './components/Validation'
 import { deleteCharacter, groupByCharacter, loadSnapshots, saveSnapshots } from './lib/db'
 import { ago, CLASS_COLORS } from './lib/format'
-import { parseImport } from './lib/importer'
+import { fullName, parseImport } from './lib/importer'
 import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
@@ -139,7 +139,12 @@ export default function App() {
               <Menu
                 className="character-menu"
                 closeOnPick
-                label={<h1 className="hero-name">{active.character.name}</h1>}
+                label={
+                  <h1 className="hero-name">
+                    {active.character.name}
+                    {active.character.lastName && <span className="hero-last"> {active.character.lastName}</span>}
+                  </h1>
+                }
               >
                 {latest.map((snapshot) => (
                   <button
@@ -151,7 +156,7 @@ export default function App() {
                   >
                     <ClassCrest snapshot={snapshot} />
                     <span>
-                      <strong>{snapshot.character.name}</strong>
+                      <strong>{fullName(snapshot.character)}</strong>
                       <span className="muted small">
                         {describe(snapshot)}
                         {snapshot.character.realm ? ` · ${snapshot.character.realm}` : ''}
@@ -166,6 +171,7 @@ export default function App() {
               </Menu>
               <p className="hero-meta">
                 <strong>{describe(active)}</strong>
+                {active.character.guild && <span className="hero-guild"> &lt;{active.character.guild}&gt;</span>}
                 {active.character.realm ? ` · ${active.character.realm}` : ''}
               </p>
             </div>
@@ -223,7 +229,7 @@ export default function App() {
         {active &&
           (confirmingRemove ? (
             <span>
-              Remove {active.character.name} from this browser?{' '}
+              Remove {fullName(active.character)} from this browser?{' '}
               <button className="link" onClick={() => remove(active)}>
                 Remove
               </button>{' '}
@@ -249,7 +255,7 @@ function classColor(snapshot: Snapshot): string {
 
 function describe(snapshot: Snapshot): string {
   const c = snapshot.character
-  return [c.level && `Level ${c.level}`, c.raceName, c.className].filter(Boolean).join(' ')
+  return [c.level, c.raceName, c.className].filter(Boolean).join(' ')
 }
 
 function ClassCrest({ snapshot }: { snapshot: Snapshot }) {

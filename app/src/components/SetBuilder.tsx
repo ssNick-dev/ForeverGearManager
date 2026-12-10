@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { resolveAuras, talentSummary } from '../engine/modifiers'
 import {
   assign, candidates, checkGoals, equippedSet, fromSaved, itemsByUid, offHandBlocked,
-  SET_SLOTS, statLines, toSaved, type GearSet,
+  ALL_SLOTS, SET_SLOTS, statLines, toSaved, type GearSet,
 } from '../engine/sets'
 import { withPlannedBuffs } from '../engine/buffPlan'
 import { withPlannedTalents } from '../engine/talentPlan'
@@ -17,7 +17,7 @@ import { ItemTooltip } from './ItemTooltip'
 
 // Laid out like the in-game character sheet: armor down the left, the rest
 // down the right, weapons along the bottom.
-const LEFT = ['head', 'neck', 'shoulder', 'back', 'chest', 'wrist']
+const LEFT = ['head', 'neck', 'shoulder', 'back', 'chest', 'shirt', 'tabard', 'wrist']
 const RIGHT = ['hands', 'waist', 'legs', 'feet', 'finger1', 'finger2', 'trinket1', 'trinket2']
 const WEAPONS = ['mainHand', 'offHand', 'ranged']
 const ENCHANTABLE = new Set(['head', 'neck', 'shoulder', 'back', 'chest', 'wrist', 'hands', 'legs', 'feet', 'mainHand', 'offHand'])
@@ -31,7 +31,7 @@ const GROUPS: { title: string; stats: string[] }[] = [
   { title: 'Defense', stats: ['defense', 'dodge', 'block', 'parry', 'armor', 'blockValue'] },
 ]
 const GROUPED = new Set(GROUPS.flatMap((g) => g.stats))
-const SLOT = new Map(SET_SLOTS.map((s) => [s.id, s]))
+const SLOT = new Map(ALL_SLOTS.map((s) => [s.id, s]))
 
 const TOTALS_HELP = {
   tables:
@@ -130,7 +130,7 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
     return list.sort((a, b) => score(b) - score(a) || b.quality - a.quality || a.name.localeCompare(b.name))
   }, [activeSlot, snapshot, rankBy])
 
-  const changed = SET_SLOTS.filter((s) => set[s.id] !== worn[s.id]).length
+  const changed = ALL_SLOTS.filter((s) => set[s.id] !== worn[s.id]).length
 
   function saveSet() {
     const trimmed = name.trim()

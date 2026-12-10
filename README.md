@@ -80,7 +80,7 @@ lookup is unavailable, tiles show a slot label and everything else still works.
 - Item links, icons and tooltips come from [Wowhead](https://www.wowhead.com),
   loaded in the visitor's browser. Nothing from Wowhead is stored in this
   repository.
-- Fonts: Marcellus and Inter (SIL Open Font License 1.1). Built with React (MIT).
+- Fonts: Marcellus and Open Sans (SIL Open Font License 1.1). Built with React (MIT).
 
 Full licence texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md),
 which is also published with the site. Add any new runtime dependency or

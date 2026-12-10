@@ -37,7 +37,19 @@ export const SET_SLOTS: SetSlot[] = [
   { id: 'ranged', label: 'Ranged', accepts: ['Ranged', 'Relic'], gameSlot: 18 },
 ]
 
-const SLOT_BY_ID = new Map(SET_SLOTS.map((s) => [s.id, s]))
+/**
+ * Slots that are worn but never count: a shirt and a tabard carry no stats,
+ * so the optimizer, the item level and the simulator leave them alone.
+ */
+export const COSMETIC_SLOTS: SetSlot[] = [
+  { id: 'shirt', label: 'Shirt', accepts: ['Shirt'], gameSlot: 4 },
+  { id: 'tabard', label: 'Tabard', accepts: ['Tabard'], gameSlot: 19 },
+]
+
+/** Every slot on the character frame. */
+export const ALL_SLOTS: SetSlot[] = [...SET_SLOTS, ...COSMETIC_SLOTS]
+
+const SLOT_BY_ID = new Map(ALL_SLOTS.map((s) => [s.id, s]))
 
 /** A set maps slot id to the uid of the item worn there. */
 export type GearSet = Record<string, string | undefined>
@@ -52,7 +64,7 @@ export function equippedSet(snapshot: Snapshot): GearSet {
   for (const item of snapshot.items) {
     if (item.location !== 'equipped') continue
     const gameSlot = Number(item.uid.split(':')[2])
-    const slot = SET_SLOTS.find((s) => s.gameSlot === gameSlot)
+    const slot = ALL_SLOTS.find((s) => s.gameSlot === gameSlot)
     if (slot) set[slot.id] = item.uid
   }
   return set

@@ -1,3 +1,4 @@
+import { normalizeCharacter } from './importer'
 import type { Snapshot } from './types'
 
 // Everything is stored in this browser's IndexedDB. Nothing is uploaded.
@@ -31,7 +32,8 @@ export async function loadSnapshots(): Promise<Snapshot[]> {
   const request = tx.objectStore(STORE).getAll()
   await done(tx)
   db.close()
-  return request.result as Snapshot[]
+  // Snapshots stored before last names were understood get the same treatment as new imports.
+  return (request.result as Snapshot[]).map((s) => ({ ...s, character: normalizeCharacter(s.character) }))
 }
 
 export async function saveSnapshots(snapshots: Snapshot[]): Promise<void> {

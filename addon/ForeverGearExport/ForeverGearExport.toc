@@ -3,7 +3,7 @@
 ## Notes: Exports equipped gear, bags and bank as one string for Forever Gear Manager. Type /fge. Free and fan-made; not affiliated with Blizzard Entertainment.
 ## X-Website: https://github.com/ssNick-dev/ForeverGearManager
 ## Author: Nick
-## Version: 0.1.6
+## Version: 0.1.7
 ## SavedVariables: ForeverGearExportDB
 
 Json.lua

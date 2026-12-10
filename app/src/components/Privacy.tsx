@@ -58,7 +58,7 @@ export function Privacy() {
           </a>{' '}
           addon does on WoW Forever.
         </li>
-        <li>Fonts: Marcellus and Inter (SIL Open Font License 1.1). Built with React (MIT licence).</li>
+        <li>Fonts: Marcellus and Open Sans (SIL Open Font License 1.1). Built with React (MIT licence).</li>
       </ul>
       <p>
         Full licence texts:{' '}

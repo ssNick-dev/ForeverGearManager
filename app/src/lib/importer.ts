@@ -100,7 +100,7 @@ function toSnapshot(raw: string, now: number): Snapshot {
   const exportedAt = Number(data.exportedAt) || Math.floor(now / 1000)
   return {
     uid: `${character.key}|${exportedAt}`,
-    character: { ...character, name: character.name || character.key.split('@')[0] },
+    character: normalizeCharacter({ ...character, name: character.name || character.key.split('@')[0] }),
     sheet: (data.sheet as Record<string, unknown>) ?? {},
     items,
     ...(Array.isArray(data.talents) ? { talents: toTalents(data.talents) } : {}),
@@ -186,4 +186,30 @@ function toItems(list: unknown, location: Location): ItemInstance[] {
     })
   }
   return out
+}
+
+/**
+ * WoW Forever has no realms: a character has a first and a last name, and the
+ * game hands the last name back where other versions hand back the realm
+ * (the second value of UnitFullName), while GetRealmName is empty. The addon
+ * builds its key as name@realm from GetRealmName, so a key that ends in "@"
+ * marks such a character. Its "realm" is then its last name, and the last
+ * name joins the key so two characters sharing a first name stay apart.
+ * Also applied to snapshots stored before this was known.
+ */
+export function normalizeCharacter(character: Snapshot['character']): Snapshot['character'] {
+  if (character.lastName !== undefined || !character.key.endsWith('@') || !character.realm) return character
+  const { realm, ...rest } = character
+  return { ...rest, lastName: realm, key: `${character.name} ${realm}@` }
+}
+
+/** The key a two-name character had before its last name was part of it. */
+export function legacyKey(key: string): string | undefined {
+  const match = key.match(/^(.+) [^ @]+@$/)
+  return match ? `${match[1]}@` : undefined
+}
+
+/** "Randy Rage": first and last name where the character has both. */
+export function fullName(character: Snapshot['character']): string {
+  return character.lastName ? `${character.name} ${character.lastName}` : character.name
 }
