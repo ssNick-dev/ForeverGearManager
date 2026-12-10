@@ -143,3 +143,12 @@ export function weakerBuffs(group: BuffGroup, level: number): Set<number> {
   }
   return weaker;
 }
+
+/** Icon name of a buff in the catalogue, when the data names one. */
+export function buffIcon(id: number): string | undefined {
+  for (const group of GROUPS) {
+    const found = group.items.find((i) => i.id === id);
+    if (found?.i) return found.i;
+  }
+  return undefined;
+}

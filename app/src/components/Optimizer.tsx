@@ -125,7 +125,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
               Optimize for{' '}
               <span
                 className="hint"
-                title={`The search looks at every piece of gear you own: equipped, bags and bank. First every minimum in your stat priorities must be met. Then the goal is pushed as high as it goes, and a stat above its maximum earns nothing for the part above. Goals are WoWSims' published stat weights (${WEIGHTS_SOURCE}). Talents and buffs are counted as set on their tabs.`}
+                title={`The search looks at every piece of gear you own: equipped, bags and bank. First every minimum in your stat priorities must be met. Then the goal is pushed as high as it goes, and a stat above its maximum earns nothing for the part above. Goals are WoWSims' published stat weights (${WEIGHTS_SOURCE}). Talents and buffs are counted as set on the Character page.`}
               >
                 ?
               </span>

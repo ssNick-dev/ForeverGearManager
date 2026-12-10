@@ -3424,3 +3424,50 @@ html {
 /* Simulated fights: progress bar */
 .sim-progress { height: 4px; margin: 10px 0 6px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; }
 .sim-progress-bar { height: 100%; background: var(--gold, #c8a45c); transition: width 0.3s ease; }
+
+/* ---------- Buffs: one grid, a label under every icon, counted buffs lit ---------- */
+.buffs-bar { row-gap: 8px; }
+.buffs-bar .talent-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.buff-sections { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 18px; align-items: start; }
+.buff-section { display: contents; }
+.buff-section h3 { margin: 0; padding-top: 14px; white-space: nowrap; }
+.buff-tiles { display: grid; grid-template-columns: repeat(auto-fill, 66px); gap: 6px 4px; }
+.buff-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 66px; padding: 3px 0; border: 0; border-radius: 3px; background: none; cursor: pointer; color: var(--faint); }
+.buff-cell:hover { background: rgba(255, 255, 255, 0.05); }
+.buff-cell .buff-tile { width: 40px; height: 40px; cursor: inherit; filter: saturate(0.9) brightness(0.62); border-color: #000; }
+.buff-cell:hover .buff-tile { filter: none; }
+.buff-cell.on { color: var(--text); }
+.buff-cell.on .buff-tile { filter: none; border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 10px rgba(255, 209, 0, 0.45); }
+.buff-label { display: flex; flex-direction: column; align-items: center; min-height: 22px; font: 400 9.5px/1.15 var(--body); text-align: center; white-space: nowrap; }
+.buff-cell.on .buff-label { color: var(--good, #1eff00); }
+
+/* ---------- Overlay sheet (talents, buffs) ---------- */
+.overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding: 4vh 24px; background: rgba(0, 0, 0, 0.72); overflow: auto; }
+.overlay-sheet { position: relative; width: min(1320px, 100%); padding: 22px 24px 24px; background: var(--bg, #0b0c10); border: 1px solid var(--gold-line); border-radius: 4px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.8); }
+.overlay-close { position: absolute; top: 8px; right: 10px; z-index: 2; }
+.overlay-sheet .buffs-bar, .overlay-sheet .talents-bar { margin-right: 34px; }
+
+/* ---------- Character page: Specialization and Buffs ---------- */
+.char-sections { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px 28px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+@media (max-width: 1100px) { .char-sections { grid-template-columns: minmax(0, 1fr); } }
+.char-section h2 { margin: 0 0 10px; font: 700 14px/1 var(--body); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); }
+.spec-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.spec-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 14px 16px 10px; text-align: left; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line-strong); border-radius: 2px; color: var(--muted); cursor: pointer; transition: border-color var(--fast), background var(--fast); }
+.spec-card:hover { border-color: var(--gold-line); background: rgba(255, 255, 255, 0.06); }
+.spec-icon { width: 46px; height: 46px; display: grid; place-items: center; border: 1px solid #000; background: #08090b; filter: grayscale(0.8) brightness(0.6); }
+.spec-card.on .spec-icon { filter: none; }
+.spec-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.spec-name { font: 400 18px/1.1 var(--body); color: var(--muted); }
+.spec-card.on .spec-name { color: #f8b700; }
+.spec-points { font: 400 12px/1 var(--body); color: var(--muted); }
+.spec-card.on .spec-points { color: #ff8000; }
+.spec-more { grid-column: 1 / -1; margin-top: 8px; padding-top: 9px; border-top: 1px solid var(--line-strong); text-align: right; font: 700 11px/1 var(--body); letter-spacing: 0.04em; text-transform: uppercase; color: #f8b700; }
+.buffs-card { width: 100%; grid-template-columns: minmax(0, 1fr); }
+.buffs-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 46px; }
+.buffs-strip-icon { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid #000; background: #08090b; color: var(--muted); font-size: 12px; }
+.overlay { padding: 2vh 24px; }
+.overlay-sheet { padding: 16px 22px 18px; }
+.overlay-sheet .buffs { gap: 8px; }
+.buff-sections { gap: 2px 18px; }
+.buff-tiles { grid-template-columns: repeat(auto-fill, 62px); gap: 2px 2px; }
+.buff-cell { width: 62px; }

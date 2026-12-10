@@ -8,8 +8,6 @@ import { Optimizer } from './components/Optimizer'
 import { Privacy } from './components/Privacy'
 import { Inventory } from './components/Inventory'
 import { SetBuilder } from './components/SetBuilder'
-import { Buffs } from './components/Buffs'
-import { Talents } from './components/Talents'
 import { Upgrades } from './components/Upgrades'
 import { Validation } from './components/Validation'
 import { deleteCharacter, groupByCharacter, loadSnapshots, saveSnapshots } from './lib/db'
@@ -18,14 +16,12 @@ import { fullName, parseImport } from './lib/importer'
 import { sampleExport } from './lib/sample'
 import type { Snapshot } from './lib/types'
 
-type Screen = 'inventory' | 'builder' | 'optimizer' | 'talents' | 'buffs' | 'upgrades' | 'validate' | 'check' | 'privacy'
+type Screen = 'inventory' | 'builder' | 'optimizer' | 'upgrades' | 'validate' | 'check' | 'privacy'
 
 // Tab icons are game icons whose names appear in the app's own game data.
 const SCREENS: { id: Screen; label: string; icon?: string }[] = [
   { id: 'builder', label: 'Character' },
   { id: 'inventory', label: 'Inventory', icon: 'inv_misc_bag_11' },
-  { id: 'talents', label: 'Talents', icon: 'inv_misc_book_09' },
-  { id: 'buffs', label: 'Buffs', icon: 'spell_holy_wordfortitude' },
   { id: 'optimizer', label: 'Optimizer', icon: 'inv_misc_gear_01' },
   { id: 'upgrades', label: 'Upgrades', icon: 'inv_chest_plate03' },
   { id: 'validate', label: 'Validation', icon: 'inv_misc_spyglass_01' },
@@ -217,10 +213,6 @@ export default function App() {
             <Validation snapshot={active} />
           ) : screen === 'optimizer' ? (
             <Optimizer key={active.uid} snapshot={active} onNavigate={setScreen} />
-          ) : screen === 'buffs' ? (
-            <Buffs key={active.uid} snapshot={active} />
-          ) : screen === 'talents' ? (
-            <Talents key={active.uid} snapshot={active} />
           ) : screen === 'upgrades' ? (
             <Upgrades key={active.uid} snapshot={active} />
           ) : screen === 'check' ? (
@@ -228,7 +220,7 @@ export default function App() {
           ) : screen === 'inventory' ? (
             <Inventory key={active.uid} snapshot={active} />
           ) : (
-            <SetBuilder key={active.uid} snapshot={active} onNavigate={setScreen} />
+            <SetBuilder key={active.uid} snapshot={active} />
           )}
         </div>
       </main>

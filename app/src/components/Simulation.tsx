@@ -280,7 +280,7 @@ export function Simulation({
           Simulated fights{' '}
           <span
             className="hint"
-            title={`Each set fights ${target} in the WoWSims Forever simulator (${SIM_SOURCE}), which runs in your browser. The fight, the boss, the rotation${setup.tank ? ', the healing you receive' : ''} and the debuffs on the boss are the ones WoWSims' own site starts with. Your race, gear, enchants, talents and the buffs and consumables on the Buffs tab are yours. The numbers are averages over the fights; hover one to see how far a run of this length can drift.`}
+            title={`Each set fights ${target} in the WoWSims Forever simulator (${SIM_SOURCE}), which runs in your browser. The fight, the boss, the rotation${setup.tank ? ', the healing you receive' : ''} and the debuffs on the boss are the ones WoWSims' own site starts with. Your race, gear, enchants, talents and the buffs and consumables set on the Character page are yours. The numbers are averages over the fights; hover one to see how far a run of this length can drift.`}
           >
             ?
           </span>
