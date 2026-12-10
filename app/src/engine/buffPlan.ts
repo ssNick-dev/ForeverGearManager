@@ -102,3 +102,44 @@ export function withPlannedBuffs(
   }));
   return { ...snapshot, auras };
 }
+
+/** Groups of consumables that come in levelling tiers; other groups hold buffs that stack. */
+const TIERED = new Set(["elixir", "food", "scroll"]);
+
+/**
+ * Lower-level buffs of a group that another buff of the same group replaces.
+ * In the tiered consumable groups that is a consumable of a higher level
+ * that changes exactly the same stats, never by less and somewhere by more.
+ * Elsewhere only a higher rank of the very same buff counts, because
+ * different buffs there can be up together. The character must be high
+ * enough to use the better one.
+ */
+export function weakerBuffs(group: BuffGroup, level: number): Set<number> {
+  const rows = group.items
+    .filter((item) => (item.l ?? 0) <= level)
+    .map((item) => {
+      const amounts = new Map<string, number>();
+      for (const [kind, stat, amount] of resolveAuras([{ id: item.id }])[0].raw ?? [])
+        amounts.set(`${kind}:${stat}`, (amounts.get(`${kind}:${stat}`) ?? 0) + amount);
+      return { item, amounts };
+    })
+    .filter((row) => row.amounts.size > 0);
+  const tiered = TIERED.has(group.id);
+  const weaker = new Set<number>();
+  for (const a of rows) {
+    const beaten = rows.some((b) => {
+      if (b.item.id === a.item.id || b.amounts.size !== a.amounts.size) return false;
+      if (tiered ? (b.item.l ?? 0) <= (a.item.l ?? 0) : a.item.x === undefined || b.item.x !== a.item.x)
+        return false;
+      let more = false;
+      for (const [key, amount] of a.amounts) {
+        const other = b.amounts.get(key);
+        if (other === undefined || other < amount) return false;
+        if (other > amount) more = true;
+      }
+      return more;
+    });
+    if (beaten) weaker.add(a.item.id);
+  }
+  return weaker;
+}

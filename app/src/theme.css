@@ -3417,3 +3417,6 @@ html {
 .hero-age[hidden] {
   display: none;
 }
+
+/* Buffs: "Show weaker buffs" switch */
+.buffs-all { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted, #9a9a9a); cursor: pointer; white-space: nowrap; }
