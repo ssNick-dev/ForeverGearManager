@@ -3420,3 +3420,7 @@ html {
 
 /* Buffs: "Show weaker buffs" switch */
 .buffs-all { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted, #9a9a9a); cursor: pointer; white-space: nowrap; }
+
+/* Simulated fights: progress bar */
+.sim-progress { height: 4px; margin: 10px 0 6px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; }
+.sim-progress-bar { height: 100%; background: var(--gold, #c8a45c); transition: width 0.3s ease; }

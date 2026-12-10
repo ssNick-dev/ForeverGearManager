@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SetScore } from '../engine/optimizer'
+import { scoreSet } from '../engine/optimizer'
 import { SET_SLOTS, itemsByUid, type GearSet, type StatGoal } from '../engine/sets'
 import { combineSwaps, provenSwaps, trialSwaps } from '../engine/simSearch'
 import {
   buildSimRequest, margin, RANKINGS, rankValue, readSimResult, SIM_SOURCE, SIM_TARGET_LEVEL, simSetups, SITE_ITERATIONS,
   type RankBy, type SimOutcome,
 } from '../engine/simRequest'
-import { loadSimDb, runSims, type SimRun } from '../lib/simRunner'
+import { CANCELLED, loadSimDb, runSims, warmSimulator, type SimRun } from '../lib/simRunner'
 import type { ItemInstance, Snapshot } from '../lib/types'
 
 /** A quick run: enough fights to tell sets apart, a fraction of the wait of WoWSims' own count. */
@@ -88,11 +89,29 @@ export function Simulation({
     /** The ranking the pick was made for. */
     rankedBy: RankBy
   } | null>(null)
-  const [progress, setProgress] = useState<{ finished: number; total: number; phase: 'sets' | 'swaps' | 'pick' } | null>(null)
+  const [progress, setProgress] = useState<{
+    /** What the run is doing now. */
+    text: string
+    /** Fights finished and planned over the whole run. */
+    fights: number
+    planned: number
+    startedAt: number
+  } | null>(null)
+  const [now, setNow] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const running = useRef<SimRun | null>(null)
 
   useEffect(() => () => running.current?.cancel(), [])
+  // Fetch the simulator while the player reads the result, so Simulate starts at once.
+  useEffect(() => {
+    if (setups.length > 0) warmSimulator()
+  }, [setups])
+  const busy = progress !== null
+  useEffect(() => {
+    if (!busy) return
+    const timer = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(timer)
+  }, [busy])
 
   const names = (uid: string | undefined) => (uid ? byUid.get(uid)?.name ?? 'Unknown item' : 'Empty')
   const rows: Row[] = useMemo(() => {
@@ -131,40 +150,79 @@ export function Simulation({
     running.current?.cancel()
     setError(null)
     setOutcomes(null)
-    setProgress({ finished: 0, total: rows.length, phase: 'sets' })
+    const startedAt = Date.now()
+    setNow(startedAt)
+    const trialFights = Math.min(iterations, TRIAL_ITERATIONS)
+    // A first estimate; the swap count is known once the database is loaded.
+    let planned = rows.length * iterations
+    let fights = 0
+    const say = (text: string) => setProgress({ text, fights, planned, startedAt })
+    say('Starting the simulator…')
     try {
       const db = await loadSimDb()
       const seed = Math.floor(Math.random() * 2 ** 31)
       // Every set fights with the same random seed, so luck does not decide between them.
-      const simulate = async (sets: GearSet[], fights: number, phase: 'sets' | 'swaps' | 'pick') => {
-        const built = sets.map((set) => buildSimRequest({ snapshot, set, setup, talents, buffs, db, iterations: fights, seed }))
-        setProgress({ finished: 0, total: sets.length, phase })
-        const sim = runSims(built.map((b) => ({ request: b.request })), (finished) => setProgress({ finished, total: sets.length, phase }))
+      const simulate = async (sets: GearSet[], count: number, what: string) => {
+        const built = sets.map((set) => buildSimRequest({ snapshot, set, setup, talents, buffs, db, iterations: count, seed }))
+        let started = false
+        const sim = runSims(
+          built.map((b) => ({ request: b.request })),
+          (finished) => {
+            fights += count
+            say(`${what}: ${finished} of ${sets.length} done.`)
+          },
+          {
+            onDownload: (megabytes) => say(`Downloading the simulator: ${megabytes.toFixed(0)} MB of 35 MB. This happens once.`),
+            onStarted: () => {
+              if (!started) say(`${what}: 0 of ${sets.length} done.`)
+              started = true
+            },
+            // Slow computers need far longer than this one measured; only a true hang should trip it.
+            quietLimitMs: Math.max(120_000, count * 100),
+          },
+        )
         running.current = sim
         const results = await sim.done
-        return { outcomes: results.map((r) => readSimResult(r, fights)), notes: built.flatMap((b) => b.notes) }
+        return { outcomes: results.map((r) => readSimResult(r, count)), notes: built.flatMap((b) => b.notes) }
       }
-      const first = await simulate(rows.map((r) => r.set), iterations, 'sets')
+      planned += (TRIAL_LIMIT + 1) * trialFights
+      const first = await simulate(rows.map((r) => r.set), iterations, 'Simulating your sets')
 
       // Then let the simulator try what stat weights cannot judge: items with effects, weapons, and what is equipped.
-      const base = top[0].set
+      // The swaps start from whichever simulated set did best, so the pick can never end below it.
+      // A set that misses a minimum the search's best set meets cannot be the start.
+      const allowed = scoreSet(top[0].set, snapshot, goals, undefined, byUid).shortfall + 1e-9
+      const better = (a: SimOutcome, b: SimOutcome) => (rankValue(a, rankBy) - rankValue(b, rankBy)) * (ranking.lowerIsBetter ? -1 : 1)
+      let start = rows.findIndex((r) => r.set === top[0].set)
+      if (start < 0) start = 0
+      rows.forEach((row, index) => {
+        if (scoreSet(row.set, snapshot, goals, undefined, byUid).shortfall > allowed) return
+        if (better(first.outcomes[index], first.outcomes[start]) > 0) start = index
+      })
+      const base = rows[start].set
+      const baseName = rows[start].label === 'Equipped' ? 'what you have equipped' : `the ${rows[start].label.toLowerCase()}`
       const { trials, skipped } = trialSwaps(snapshot, base, current.set, db, goals, unusable, TRIAL_LIMIT)
+      planned += (trials.length === 0 ? -(TRIAL_LIMIT + 1) : trials.length - TRIAL_LIMIT) * trialFights
       let pick: Row | undefined
-      let verdict = 'The simulation found no single swap that beats the best set by more than chance.'
+      let verdict = `Best in the simulation is ${baseName}. No single item swap beats it by more than chance.`
       if (trials.length > 0) {
-        const tried = await simulate([base, ...trials.map((t) => t.set)], Math.min(iterations, TRIAL_ITERATIONS), 'swaps')
+        const tried = await simulate([base, ...trials.map((t) => t.set)], trialFights, 'Trying single item swaps')
         const proven = provenSwaps(tried.outcomes[0], trials, tried.outcomes.slice(1), rankBy)
         if (proven.length > 0) {
           const combined = combineSwaps(snapshot, base, proven, goals)
           const key = (set: GearSet) => SET_SLOTS.map((slot) => set[slot.id] ?? '').join('|')
           const known = rows.findIndex((r) => key(r.set) === key(combined.set))
           const swaps = combined.used.map((p) => `${names(p.trial.set[p.trial.slotId])} (${SET_SLOTS.find((slot) => slot.id === p.trial.slotId)?.label})`).join(', ')
-          if (known >= 0) {
-            verdict = `The simulation prefers ${rows[known].label === 'Equipped' ? 'what you have equipped' : rows[known].label} over the best set: ${swaps}.`
-          } else {
-            const checked = await simulate([combined.set], iterations, 'pick')
-            pick = { label: PICK, detail: describeDifference(combined.set, base, names), set: combined.set, outcome: checked.outcomes[0] }
-            verdict = `The simulation changed the best set: ${swaps}. Stat weights cannot see effects such as a chance on hit, so the simulator tried those items in a fight.`
+          if (known < 0) {
+            planned += iterations
+            const checked = await simulate([combined.set], iterations, 'Checking the combined result')
+            // Kept only when the full run confirms it against the set it started from.
+            if (provenSwaps(first.outcomes[start], [proven[0].trial], [checked.outcomes[0]], rankBy).length > 0) {
+              pick = { label: PICK, detail: describeDifference(combined.set, base, names), set: combined.set, outcome: checked.outcomes[0] }
+              verdict = `The simulation improved on ${baseName}: ${swaps}. Stat weights cannot see effects such as a chance on hit, so the simulator tried those items in a fight.`
+            } else {
+              verdict = `Best in the simulation is ${baseName}. Some swaps looked better in short trials (${swaps}) but not over the full run.`
+            }
           }
         }
       }
@@ -177,7 +235,8 @@ export function Simulation({
         rankedBy: rankBy,
       })
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      const message = e instanceof Error ? e.message : String(e)
+      if (message !== CANCELLED) setError(message)
     } finally {
       running.current = null
       setProgress(null)
@@ -251,21 +310,29 @@ export function Simulation({
             <option value={SITE_ITERATIONS}>{SITE_ITERATIONS.toLocaleString()} (as on the WoWSims site)</option>
           </select>
         </label>
-        <button type="button" className="primary" disabled={progress !== null || stale} onClick={run}>
-          {progress ? 'Simulating…' : 'Simulate'}
-        </button>
+        {/* One button in one place: it turns into Stop while a run is going. */}
+        {progress ? (
+          <button type="button" className="secondary" onClick={() => running.current?.cancel()}>
+            Stop
+          </button>
+        ) : (
+          <button type="button" className="primary" disabled={stale} onClick={run}>
+            Simulate
+          </button>
+        )}
       </div>
-      <p className="muted small optimizer-status">
+      <div className="sim-progress" aria-hidden={!progress}>
+        <div className="sim-progress-bar" style={{ width: progress ? `${Math.min(100, (progress.fights / progress.planned) * 100)}%` : shown ? '100%' : '0%' }} />
+      </div>
+      <p className="muted small optimizer-status" aria-live="polite">
         {error
-          ? <span className="loss">The simulation failed: {error}</span>
+          ? <span className="loss">The simulation failed: {error} Nothing was changed. Try again, and reload the page if it keeps failing.</span>
           : progress
-            ? progress.phase === 'sets' && progress.finished === 0
-              ? `Starting the simulator. The first run downloads it (about 6 MB).`
-              : progress.phase === 'sets'
-                ? `${progress.finished} of ${progress.total} sets simulated.`
-                : progress.phase === 'swaps'
-                  ? `Trying single swaps the stat weights cannot judge: ${progress.finished} of ${progress.total}.`
-                  : 'Checking the combined result.'
+            ? `${progress.text} ${Math.max(0, Math.round((now - progress.startedAt) / 1000))} s so far${
+                progress.fights > 0 && progress.fights < progress.planned
+                  ? `, about ${Math.max(1, Math.round(((now - progress.startedAt) / progress.fights) * (progress.planned - progress.fights) / 1000))} s left`
+                  : ''
+              }.`
             : shown
               ? `Ranked by ${ranking.label.toLowerCase()}, over ${shown.rows[0]?.iterations.toLocaleString()} fights per set. ${samePick ? shown.verdict : 'Simulate again to let the simulation pick for this ranking.'}`
               : `Runs the equipped set and the optimizer's best ${rows.length - 1} through the simulator, then tries swaps the stat weights cannot judge.`}
