@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { formatStat } from '../lib/format'
 import { orderStatKeys, QUALITY_NAMES, statLabel } from '../lib/stats'
 import { anchorTooltip, besideTooltip, type Side } from '../lib/tooltipPlace'
@@ -25,7 +26,15 @@ export function ItemTooltip({ item, anchor, side = 'right', equipped }: Props) {
     const main = mainRef.current
     if (!main) return
     const view = { width: window.innerWidth, height: window.innerHeight }
-    const at = anchorTooltip(anchor, side, { width: WIDTH, height: main.offsetHeight }, view)
+    let at = anchorTooltip(anchor, side, { width: WIDTH, height: main.offsetHeight }, view)
+    if (wornRef.current) {
+      // The pair opens on the side that has room for both, so the equipped item's tooltip never covers what is pointed at.
+      const pairFits = (s: Side) => (s === 'right' ? anchor.right + 2 * WIDTH + 20 <= view.width : anchor.left - 2 * WIDTH - 20 >= 0)
+      const other: Side = at.side === 'right' ? 'left' : 'right'
+      if (!pairFits(at.side) && pairFits(other)) {
+        at = { left: other === 'right' ? anchor.right + 8 : anchor.left - 8 - WIDTH, top: at.top, side: other }
+      }
+    }
     main.style.left = `${at.left}px`
     main.style.top = `${at.top}px`
     main.style.visibility = 'visible'
@@ -43,7 +52,8 @@ export function ItemTooltip({ item, anchor, side = 'right', equipped }: Props) {
     }
   }, [item, anchor, side, equipped])
 
-  return (
+  // Drawn at the top of the page: inside a panel, a filter or transform on the panel would move a fixed box.
+  return createPortal(
     <>
       <div ref={mainRef} className="tooltip" style={{ width: WIDTH, visibility: 'hidden' }} role="tooltip">
         <Body item={item} equipped={equipped} />
@@ -54,7 +64,8 @@ export function ItemTooltip({ item, anchor, side = 'right', equipped }: Props) {
           <Body item={equipped} />
         </div>
       )}
-    </>
+    </>,
+    document.body,
   )
 }
 
