@@ -11,134 +11,97 @@ import {
 } from "../engine/buffPlan";
 import { resolveAuras } from "../engine/modifiers";
 import { loadBuilder, saveBuilder } from "../lib/builderStore";
+import { useSpellIconUrl } from "../lib/icons";
 import { dbIconUrl } from "../lib/itemdb";
 import type { Snapshot } from "../lib/types";
+import { HoverTip, type Tip, type TipLine } from "./HoverTip";
 
-/** Groups longer than this get a search box and start with only the highest level entries. */
-const LONG_GROUP = 16;
-
-function effectText(id: number): { text: string; observed: boolean } {
+function effectOf(id: number): { effects: string[]; observed: boolean } {
   const [aura] = resolveAuras([{ id }]);
+  return { effects: aura.effects, observed: aura.source === "observed" };
+}
+
+interface Entry {
+  id: number;
+  name: string;
+  icon?: string;
+  level?: number;
+  /** Other consumables that give the very same buff. */
+  also: string[];
+  choice?: BuffChoice;
+}
+
+/** One entry per buff: several foods can give the same buff, and they show as one icon. */
+function entriesOf(group: BuffGroup): Entry[] {
+  const byId = new Map<number, Entry>();
+  for (const choice of group.items) {
+    const known = byId.get(choice.id);
+    if (known) known.also.push(choice.n);
+    else
+      byId.set(choice.id, {
+        id: choice.id,
+        name: choice.n,
+        icon: choice.i,
+        level: choice.l,
+        also: [],
+        choice,
+      });
+  }
+  return [...byId.values()];
+}
+
+function tipFor(entry: Entry, anchor: DOMRect, single: boolean): Tip {
+  const { effects, observed } = effectOf(entry.id);
+  const lines: TipLine[] = effects.map((text) => ({ text, tone: "effect" }));
+  if (effects.length === 0)
+    lines.push({ text: "No effect on the character sheet numbers known.", tone: "muted" });
+  if (observed) lines.push({ text: "Measured in game.", tone: "muted" });
+  if (entry.also.length > 0)
+    lines.push({
+      text: `Same buff from: ${entry.also.slice(0, 6).join(", ")}${entry.also.length > 6 ? ` and ${entry.also.length - 6} more` : ""}`,
+      tone: "muted",
+    });
+  if (single) lines.push({ text: "One of these at a time.", tone: "muted" });
   return {
-    text:
-      aura.effects.length > 0
-        ? aura.effects.join(", ")
-        : "no effect on the character sheet numbers known",
-    observed: aura.source === "observed",
+    anchor,
+    title: entry.name,
+    meta: entry.level ? `Requires level ${entry.level}` : undefined,
+    lines,
   };
 }
 
-function BuffButton({
-  name,
-  id,
-  icon,
-  level,
+function BuffIcon({
+  entry,
   on,
+  hidden,
   onToggle,
+  onTip,
 }: {
-  name: string;
-  id: number;
-  icon?: string;
-  level?: number;
+  entry: Entry;
   on: boolean;
+  hidden: boolean;
   onToggle: () => void;
+  onTip: (anchor: DOMRect | null) => void;
 }) {
-  const effect = effectText(id);
+  // Buffs whose icon the game data does not name are looked up by spell id.
+  const found = useSpellIconUrl(entry.icon ? undefined : entry.id);
+  const url = entry.icon ? dbIconUrl(entry.icon) : found;
+  if (hidden) return null;
   return (
     <button
       type="button"
-      className={on ? "buff on" : "buff"}
+      className={on ? "buff-tile on" : "buff-tile"}
       aria-pressed={on}
+      aria-label={entry.name}
+      style={url ? { backgroundImage: `url(${url})` } : undefined}
       onClick={onToggle}
+      onMouseEnter={(e) => onTip(e.currentTarget.getBoundingClientRect())}
+      onMouseLeave={() => onTip(null)}
+      onFocus={(e) => onTip(e.currentTarget.getBoundingClientRect())}
+      onBlur={() => onTip(null)}
     >
-      <span
-        className="buff-icon"
-        style={
-          icon ? { backgroundImage: `url(${dbIconUrl(icon)})` } : undefined
-        }
-        aria-hidden="true"
-      />
-      <span className="buff-text">
-        <span className="buff-name">
-          {name}
-          {level ? <span className="buff-level"> level {level}</span> : null}
-        </span>
-        <span className="buff-effect">
-          {effect.text}
-          {effect.observed ? " (measured in game)" : ""}
-        </span>
-      </span>
+      {!url && <span aria-hidden="true">?</span>}
     </button>
-  );
-}
-
-function Group({
-  group,
-  plan,
-  onToggle,
-}: {
-  group: BuffGroup;
-  plan: number[];
-  onToggle: (choice: BuffChoice) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [all, setAll] = useState(false);
-  const long = group.items.length > LONG_GROUP;
-  const chosen = group.items.filter(
-    (i, n, list) =>
-      plan.includes(i.id) && list.findIndex((o) => o.id === i.id) === n,
-  ).length;
-  const text = query.trim().toLowerCase();
-  const matching = group.items.filter(
-    (i) =>
-      !text ||
-      i.n.toLowerCase().includes(text) ||
-      effectText(i.id).text.toLowerCase().includes(text),
-  );
-  // The list comes sorted by level, highest first. Chosen entries always show.
-  const shown =
-    !long || all || text
-      ? matching
-      : matching.filter((i, n) => n < LONG_GROUP || plan.includes(i.id));
-  return (
-    <section className="panel buff-group">
-      <div className="buff-group-head">
-        <h3>
-          {group.label}{" "}
-          <span className="muted buff-count">
-            {chosen > 0 ? `${chosen} chosen` : "none"}
-            {group.single ? " · one at a time" : ""}
-          </span>
-        </h3>
-        {long && (
-          <input
-            value={query}
-            placeholder="Search by name or stat"
-            aria-label={`Search ${group.label}`}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        )}
-      </div>
-      <div className="buff-list">
-        {shown.map((choice) => (
-          <BuffButton
-            key={`${choice.id}.${choice.item ?? choice.n}`}
-            name={choice.n}
-            id={choice.id}
-            icon={choice.i}
-            level={choice.l}
-            on={plan.includes(choice.id)}
-            onToggle={() => onToggle(choice)}
-          />
-        ))}
-      </div>
-      {shown.length === 0 && <p className="muted small">Nothing matches.</p>}
-      {long && !text && matching.length > shown.length && (
-        <button type="button" className="link" onClick={() => setAll(true)}>
-          Show all {matching.length}
-        </button>
-      )}
-    </section>
   );
 }
 
@@ -175,79 +138,98 @@ export function Buffs({ snapshot }: { snapshot: Snapshot }) {
   const toggleExtra = (id: number) =>
     setChosen(plan.includes(id) ? plan.filter((x) => x !== id) : [...plan, id]);
 
+  const [query, setQuery] = useState("");
+  const [tip, setTip] = useState<Tip | null>(null);
+  const text = query.trim().toLowerCase();
+  const matches = (entry: Entry) =>
+    !text ||
+    [entry.name, ...entry.also, ...effectOf(entry.id).effects].some((t) =>
+      t.toLowerCase().includes(text),
+    );
+  const sections: { id: string; label: string; single: boolean; entries: Entry[]; toggle: (entry: Entry) => void }[] = [
+    ...(extra.length > 0
+      ? [
+          {
+            id: "seen",
+            label: "Seen on you",
+            single: false,
+            entries: extra.map((id) => ({ id, name: buffName(id, snapshot), also: [] })),
+            toggle: (entry: Entry) => toggleExtra(entry.id),
+          },
+        ]
+      : []),
+    ...groups.map((group) => ({
+      id: group.id,
+      label: group.label,
+      single: group.single === true,
+      entries: entriesOf(group),
+      toggle: (entry: Entry) => setChosen(toggleBuff(plan, group, entry.choice!)),
+    })),
+  ];
+
   return (
     <div className="buffs">
-      <section className="panel">
-        <div className="talent-head">
-          <div>
-            <h2>
-              Buffs{" "}
-              <span className="muted talent-count">{plan.length} counted</span>
-            </h2>
-            <p className="muted small">
-              {same
+      <section className="panel buffs-bar">
+        <h2>
+          Buffs <span className="muted talent-count">{plan.length} counted</span>{" "}
+          <span
+            className="hint"
+            title={`Click an icon to count or drop a buff; point at one to see what it gives. ${
+              same
                 ? snapshot.auras !== undefined
                   ? "These are the buffs that were up when you exported."
-                  : "This export had no buffs. Pick the ones you want counted."
-                : "Your own choice of buffs. The Character screen counts these in place of the ones in your export."}{" "}
-              Only buffs whose amounts are in the WoWSims Forever data are
-              listed; totems and auras that work through a second spell may be
-              missing.
-            </p>
-          </div>
-          <div className="talent-actions">
-            {snapshot.auras !== undefined && (
-              <button
-                type="button"
-                disabled={same}
-                onClick={() => setChosen(undefined)}
-              >
-                Back to buffs at export
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={plan.length === 0}
-              onClick={() => setChosen([])}
-            >
-              Clear all
+                  : "This export had no buffs."
+                : "This is your own choice, counted in place of the buffs in your export."
+            } Only buffs whose amounts are in the WoWSims Forever data are listed; totems and auras that work through a second spell may be missing.`}
+          >
+            ?
+          </span>
+        </h2>
+        <input
+          className="search"
+          value={query}
+          placeholder="Search by name or stat"
+          aria-label="Search buffs"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <div className="talent-actions">
+          {snapshot.auras !== undefined && (
+            <button type="button" className="secondary" disabled={same} onClick={() => setChosen(undefined)}>
+              Back to buffs at export
             </button>
-          </div>
+          )}
+          <button type="button" className="secondary" disabled={plan.length === 0} onClick={() => setChosen([])}>
+            Clear all
+          </button>
         </div>
       </section>
 
-      {extra.length > 0 && (
-        <section className="panel buff-group">
-          <div className="buff-group-head">
-            <h3>
-              Seen on your character{" "}
-              <span className="muted buff-count">
-                world buffs and others not in the lists below
-              </span>
-            </h3>
-          </div>
-          <div className="buff-list">
-            {extra.map((id) => (
-              <BuffButton
-                key={id}
-                name={buffName(id, snapshot)}
-                id={id}
-                on={plan.includes(id)}
-                onToggle={() => toggleExtra(id)}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {groups.map((group) => (
-        <Group
-          key={group.id}
-          group={group}
-          plan={plan}
-          onToggle={(choice) => setChosen(toggleBuff(plan, group, choice))}
-        />
-      ))}
+      <div className="buff-sections">
+        {sections.map((section) => {
+          const chosenHere = section.entries.filter((e) => plan.includes(e.id)).length;
+          return (
+            <section className="buff-section" key={section.id}>
+              <h3>
+                {section.label}
+                <span className="muted buff-count">{chosenHere > 0 ? chosenHere : ""}</span>
+              </h3>
+              <div className="buff-tiles">
+                {section.entries.map((entry) => (
+                  <BuffIcon
+                    key={entry.id}
+                    entry={entry}
+                    on={plan.includes(entry.id)}
+                    hidden={!matches(entry)}
+                    onToggle={() => section.toggle(entry)}
+                    onTip={(anchor) => setTip(anchor ? tipFor(entry, anchor, section.single) : null)}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      {tip && <HoverTip tip={tip} />}
     </div>
   );
 }

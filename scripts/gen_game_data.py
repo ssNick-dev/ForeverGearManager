@@ -411,6 +411,10 @@ def build_buffs(db, spells, auras):
     and adds to `auras` the consumables whose own spell does not state the stats
     (food: eating triggers the buff), using the amounts in the database."""
     icons = {s['id']: s['icon'] for s in db.get('spellIcons', []) if s.get('icon')}
+    icons_by_name = {}
+    for s in db.get('spellIcons', []):
+        if s.get('icon') and s.get('name'):
+            icons_by_name.setdefault(s['name'], s['icon'])
     item_icons = {s['id']: s['icon'] for s in db.get('itemIcons', []) if s.get('icon')}
     by_name_rank = {}
     for spell_id, spell in spells.items():
@@ -436,11 +440,11 @@ def build_buffs(db, spells, auras):
             if 'showWhen' in body:
                 # Shown only for some specs or for saved settings (Darkspear is not in the game).
                 continue
-            label = re.search(r"\n\t+label: '([^']*)'", body)
+            label = re.search(r'''\n\t+label: (?:'([^']*)'|"([^"]*)")''', body)
             field = re.search(r"fieldName: '(\w+)'", body)
             improved = set(re.findall(r"impId: ActionId\.fromSpellId\((\d+)\)", body))
             ranked = re.findall(r"fromSpellId\((\d+)\), label: '([^']*)'", body)
-            picks = ranked or [(i, label.group(1) if label else re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', const))
+            picks = ranked or [(i, (label.group(1) or label.group(2)) if label else re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', const))
                                for i in re.findall(r"actionId: ActionId\.fromSpellId\((\d+)\)", body) if i not in improved]
             for rank, (spell_id, name) in enumerate(picks, 1):
                 target = aura_of(int(spell_id))
@@ -455,6 +459,9 @@ def build_buffs(db, spells, auras):
                     row['s'] = [scope.lower(), field.group(1), value]
                 if int(spell_id) in icons:
                     row['i'] = icons[int(spell_id)]
+                elif name in icons_by_name:
+                    # The buff's own spell has no icon row; the spell of the same name does.
+                    row['i'] = icons_by_name[name]
                 if len(ranked) > 1 and field:
                     # Ranks of one buff: only one can be up.
                     row['x'] = field.group(1)

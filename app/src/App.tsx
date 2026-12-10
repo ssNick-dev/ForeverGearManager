@@ -168,6 +168,9 @@ export default function App() {
                   <Icon name="import" />
                   <span>Import another character</span>
                 </button>
+                <button type="button" className="character-option remove" onClick={() => setConfirmingRemove(true)}>
+                  <span>Remove {fullName(active.character)} from this browser</span>
+                </button>
               </Menu>
               <p className="hero-meta">
                 <strong>{describe(active)}</strong>
@@ -175,8 +178,20 @@ export default function App() {
                 {active.character.realm ? ` · ${active.character.realm}` : ''}
               </p>
             </div>
+            {confirmingRemove && (
+              <p className="hero-age hero-confirm">
+                Remove {fullName(active.character)} from this browser?{' '}
+                <button className="link" onClick={() => remove(active)}>
+                  Remove
+                </button>{' '}
+                <button className="link" onClick={() => setConfirmingRemove(false)}>
+                  Keep
+                </button>
+              </p>
+            )}
             <p
               className="hero-age"
+              hidden={confirmingRemove}
               title={`Gear and bags read ${ago(active.exportedAt)}. Bank read ${
                 active.bankScannedAt ? ago(active.bankScannedAt) : 'not yet'
               }.`}
@@ -226,22 +241,6 @@ export default function App() {
             Privacy and credits
           </button>
         </span>
-        {active &&
-          (confirmingRemove ? (
-            <span>
-              Remove {fullName(active.character)} from this browser?{' '}
-              <button className="link" onClick={() => remove(active)}>
-                Remove
-              </button>{' '}
-              <button className="link" onClick={() => setConfirmingRemove(false)}>
-                Keep
-              </button>
-            </span>
-          ) : (
-            <button className="link quiet" onClick={() => setConfirmingRemove(true)}>
-              Remove this character
-            </button>
-          ))}
       </footer>
 
       {importing && <ImportDialog onImport={accept} onClose={() => setImporting(false)} />}

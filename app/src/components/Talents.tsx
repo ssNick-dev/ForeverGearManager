@@ -24,6 +24,7 @@ import { loadBuilder, saveBuilder } from "../lib/builderStore";
 import { dbIconUrl } from "../lib/itemdb";
 import { GameIcon } from "./GameIcon";
 import type { Snapshot } from "../lib/types";
+import { HoverTip, type TipLine } from "./HoverTip";
 
 const COLUMNS = 4;
 
@@ -49,6 +50,8 @@ export function Talents({ snapshot }: { snapshot: Snapshot }) {
   );
   const [focus, setFocus] = useState<[number, number] | null>(null);
   const [pasted, setPasted] = useState("");
+  /** Where the pointed-at talent's icon is; its tooltip opens beside it. */
+  const [tipAt, setTipAt] = useState<DOMRect | null>(null);
   /** Why the last click did nothing. */
   const [refused, setRefused] = useState<string | undefined>();
 
@@ -202,7 +205,6 @@ export function Talents({ snapshot }: { snapshot: Snapshot }) {
                         type="button"
                         className="talent-icon"
                         aria-label={`${def.n}, rank ${rank} of ${def.m}`}
-                        title={`${def.n} (${rank}/${def.m})${blocked && rank < def.m ? `\n${blocked}` : ""}`}
                         style={
                           def.i
                             ? { backgroundImage: `url(${dbIconUrl(def.i)})` }
@@ -213,11 +215,13 @@ export function Talents({ snapshot }: { snapshot: Snapshot }) {
                           e.preventDefault();
                           change(t, i, -1);
                         }}
-                        onMouseEnter={() => {
+                        onMouseEnter={(e) => {
                           if (focus?.[0] !== t || focus?.[1] !== i)
                             setRefused(undefined);
                           setFocus([t, i]);
+                          setTipAt(e.currentTarget.getBoundingClientRect());
                         }}
+                        onMouseLeave={() => setTipAt(null)}
                         onFocus={() => setFocus([t, i])}
                       />
                       <span className="talent-rank">
@@ -242,6 +246,32 @@ export function Talents({ snapshot }: { snapshot: Snapshot }) {
         })}
       </div>
 
+      {tipAt && focused && focus && (
+        <HoverTip
+          tip={{
+            anchor: tipAt,
+            title: focused.n,
+            meta: `Rank ${focusedRank} of ${focused.m}`,
+            lines: [
+              { text: sheetEffect(focused, focusedRank), tone: focused.fx ? "effect" : "muted" },
+              ...(focused.p
+                ? [
+                    {
+                      text: `Needs ${trees[focus[0]].talents.find((d) => d.r === focused.p![0] && d.c === focused.p![1])?.n} at full rank.`,
+                      tone: "muted",
+                    } as TipLine,
+                  ]
+                : []),
+              ...(refused
+                ? [{ text: `${refused}.`, tone: "warn" } as TipLine]
+                : focusedBlock && focusedRank < focused.m
+                  ? [{ text: `${focusedBlock}.`, tone: "warn" } as TipLine]
+                  : []),
+              { text: "Click to add a point, right-click to take one back.", tone: "muted" },
+            ],
+          }}
+        />
+      )}
       <div className="talent-foot">
         <section className="panel">
           <h3>{focused ? focused.n : "Talent"}</h3>
