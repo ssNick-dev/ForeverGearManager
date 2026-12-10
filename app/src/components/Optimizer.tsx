@@ -184,6 +184,35 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
           choices={orderStatKeys(wornLines.map((l) => l.stat))}
           onChange={(next) => setStored({ ...stored, goals: next })}
         />
+        {answer && (
+  <section className={stale ? 'panel optimizer-result stale' : 'panel optimizer-result'}>
+            <header className="panel-head">
+              <h2>Character sheet</h2>
+            </header>
+            <table className="plain optimizer-table">
+              <thead>
+                <tr>
+                  <th>Stat</th>
+                  <th className="num">Equipped</th>
+                  <th className="num">Best</th>
+                  <th className="num">Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                {statRows.map((r) => (
+                  <tr key={r.stat}>
+                    <td>{statLabel(r.stat)}</td>
+                    <td className="num">{show(r.now, r.unit)}</td>
+                    <td className="num">{show(r.best, r.unit)}</td>
+                    <td className={r.best > r.now ? 'num gain' : r.best < r.now ? 'num loss' : 'num'}>
+                      {signed(Math.round((r.best - r.now) * 100) / 100, r.unit)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
       </div>
 
       <div className="optimizer-main">
@@ -291,33 +320,6 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
               onWinner={setSimWinner}
             />
 
-            <section className={stale ? 'panel optimizer-result stale' : 'panel optimizer-result'}>
-              <header className="panel-head">
-                <h2>Character sheet</h2>
-              </header>
-              <table className="plain optimizer-table">
-                <thead>
-                  <tr>
-                    <th>Stat</th>
-                    <th className="num">Equipped</th>
-                    <th className="num">Best</th>
-                    <th className="num">Change</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {statRows.map((r) => (
-                    <tr key={r.stat}>
-                      <td>{statLabel(r.stat)}</td>
-                      <td className="num">{show(r.now, r.unit)}</td>
-                      <td className="num">{show(r.best, r.unit)}</td>
-                      <td className={r.best > r.now ? 'num gain' : r.best < r.now ? 'num loss' : 'num'}>
-                        {signed(Math.round((r.best - r.now) * 100) / 100, r.unit)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
           </>
         )}
       </div>

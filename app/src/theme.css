@@ -3520,3 +3520,47 @@ body {
 /* Simulated fights: limits */
 .sim-limit input { width: 96px; }
 .sim-table tr.sim-outside td { opacity: 0.45; }
+
+/* ---------- Layout pass: one alignment per page ---------- */
+
+/* Simulated fights: settings on the first row, limits on the second, the button at the right of both. */
+.sim-controls { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(150px, auto); gap: 10px 12px; }
+.sim-controls > label { grid-row: 1; }
+.sim-controls > label.sim-limit { grid-row: 2; }
+.sim-controls > button { grid-column: 4; grid-row: 1 / span 2; align-self: end; height: 36px; }
+.sim-limit input { width: 100%; height: 36px; padding: 0 12px; background: var(--inset); border: 1px solid var(--line-strong); border-radius: var(--r); color: var(--text); font: inherit; }
+.sim-limit input:hover { border-color: var(--gold-line); }
+.sim-limit input:focus { outline: none; border-color: var(--gold-soft); box-shadow: 0 0 0 3px rgb(255 209 0 / 0.14); }
+@media (max-width: 700px) {
+  .sim-controls { grid-template-columns: 1fr 1fr; }
+  .sim-controls > label, .sim-controls > label.sim-limit { grid-row: auto; }
+  .sim-controls > button { grid-column: 1 / -1; grid-row: auto; }
+}
+
+/* Inventory: the two halves share row heights; a slot with nothing equipped keeps its place without a box. */
+@media (min-width: 1280px) {
+  .gear-rows { columns: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 9), auto); }
+}
+.gear-row { min-height: 72px; box-sizing: border-box; }
+.gear-worn { min-width: 118px; box-sizing: border-box; }
+.gear-worn.none::before { border-color: transparent; }
+
+/* Character: weapon names in full, under their icons. */
+.doll-weapons { grid-template-columns: repeat(3, minmax(96px, 1fr)); justify-self: center; width: max(100%, 318px); }
+.doll-slot.bottom .doll-name { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+.doll-slot.bottom .doll-enchant, .doll-slot.bottom .doll-label { white-space: normal; overflow: visible; }
+.stat-legend { margin: 6px 0 0; font-size: 11px; color: var(--faint); text-align: right; }
+
+/* Character: the Buffs card is one more card in the row. */
+.char-sections { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
+.char-section h2 { display: flex; align-items: center; gap: 8px; }
+.char-reset { margin-left: auto; font: 400 12px/1 var(--body); letter-spacing: 0; text-transform: none; }
+.spec-count { font: 700 20px/1 var(--body); color: var(--muted); }
+.spec-card.on .spec-count { color: #f8b700; }
+.buffs-names { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Upgrades: every slot at once. */
+.upgrade-group th { padding-top: 14px; text-align: left; text-transform: none; letter-spacing: 0; font-size: 13px; border-bottom: 1px solid var(--line-strong); }
+.upgrade-group .link { font-weight: 700; color: #f8b700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 12px; }
+.upgrade-slots { position: sticky; top: 72px; align-self: start; }
+.char-sections { border-top: 0; padding-top: 0; }

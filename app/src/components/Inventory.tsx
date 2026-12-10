@@ -245,7 +245,11 @@ function TileView({ items, badgeStat, onHover }: TileViewProps) {
   for (const name of [...SLOT_ORDER, OTHER]) rows.set(name, [])
   for (const item of items) (rows.get(item.slot ?? OTHER) ?? rows.get(OTHER)!).push(item)
   return (
-    <div className="panel gear-rows">
+    <div
+      className="panel gear-rows"
+      // Slots run down two columns that share their row heights, so the halves stay level.
+      style={{ ['--rows' as string]: Math.ceil([...rows.values()].filter((row) => row.length > 0).length / 2) }}
+    >
       {[...rows.entries()].map(([name, row]) => {
         if (row.length === 0) return null
         const worn = row.filter((i) => i.location === 'equipped')

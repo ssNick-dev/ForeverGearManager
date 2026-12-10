@@ -4,7 +4,7 @@ import {
   assign, candidates, checkGoals, equippedSet, fromSaved, itemsByUid, offHandBlocked,
   ALL_SLOTS, SET_SLOTS, statLines, toSaved, type GearSet,
 } from '../engine/sets'
-import { buffIcon, withPlannedBuffs } from '../engine/buffPlan'
+import { withPlannedBuffs } from '../engine/buffPlan'
 import { pointsFromTalents, treeTotal, withPlannedTalents } from '../engine/talentPlan'
 import { loadBuilder, saveBuilder, type BuilderState } from '../lib/builderStore'
 import { formatStat } from '../lib/format'
@@ -301,6 +301,10 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
             </div>
 
             <aside className="stat-panel" aria-label="Character stats">
+              {/* Always there, so the panel does not jump when the first slot changes. */}
+              <p className="stat-legend" style={{ visibility: changed > 0 ? 'visible' : 'hidden' }}>
+                <span className="gain">+</span> <span className="loss">−</span> change from your equipped set
+              </p>
               {[...GROUPS, { title: 'Other', stats: otherLines.map((l) => l.stat) }].map((group) => {
                 const rows = group.stats.map(lineFor).filter((l) => l !== undefined)
                 if (rows.length === 0) return null
@@ -436,6 +440,11 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
             <span className="hint" title={TOTALS_HELP.tables}>
               ?
             </span>
+            {stored.plannedTalents !== undefined && snapshot.talents !== undefined && (
+              <button type="button" className="link char-reset" onClick={() => setStored({ ...stored, plannedTalents: undefined })}>
+                Use talents from export
+              </button>
+            )}
           </h2>
           <div className="spec-cards">
             {trees.map((tree, index) => {
@@ -459,27 +468,24 @@ export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
           </div>
         </section>
         <section className="char-section">
-          <h2>Buffs</h2>
-          <button type="button" className="spec-card buffs-card on" onClick={() => setSheet('buffs')}>
-            <span className="buffs-strip">
-              {auras.length === 0 && <span className="muted">No buffs counted</span>}
-              {auras.slice(0, 14).map((aura) => {
-                const icon = aura.id !== undefined ? buffIcon(aura.id) : undefined
-                return (
-                  <span key={aura.id ?? aura.name} className="buffs-strip-icon" title={`${aura.name}: ${aura.effects.join(', ')}`}>
-                    {icon ? <GameIcon name={icon} size={30} /> : aura.name.slice(0, 1)}
-                  </span>
-                )
-              })}
-              {auras.length > 14 && <span className="muted small">+{auras.length - 14}</span>}
-            </span>
-            <span className="spec-text">
-              <span className="spec-points">
-                {auras.length} {auras.length === 1 ? 'buff' : 'buffs'} counted
+          <h2>
+            Buffs
+            {stored.plannedBuffs !== undefined && snapshot.auras !== undefined && (
+              <button type="button" className="link char-reset" onClick={() => setStored({ ...stored, plannedBuffs: undefined })}>
+                Use buffs at export
+              </button>
+            )}
+          </h2>
+          <div className="spec-cards">
+            <button type="button" className={auras.length > 0 ? 'spec-card on' : 'spec-card'} onClick={() => setSheet('buffs')}>
+              <span className="spec-icon spec-count">{auras.length}</span>
+              <span className="spec-text">
+                <span className="spec-name">{auras.length === 1 ? 'Buff counted' : 'Buffs counted'}</span>
+                <span className="spec-points buffs-names">{auras.length === 0 ? 'None' : auras.map((a) => a.name).join(', ')}</span>
               </span>
-            </span>
-            <span className="spec-more">Change buffs ›</span>
-          </button>
+              <span className="spec-more">Change buffs ›</span>
+            </button>
+          </div>
         </section>
       </div>
 
