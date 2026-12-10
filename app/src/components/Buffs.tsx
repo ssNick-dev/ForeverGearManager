@@ -6,6 +6,7 @@ import {
   exportedBuffIds,
   toggleBuff,
   uncatalogued,
+  weakerBuffs,
   type BuffChoice,
   type BuffGroup,
 } from "../engine/buffPlan";
@@ -139,6 +140,14 @@ export function Buffs({ snapshot }: { snapshot: Snapshot }) {
     setChosen(plan.includes(id) ? plan.filter((x) => x !== id) : [...plan, id]);
 
   const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const level = snapshot.character.level ?? 60;
+  // Lower ranks and levelling consumables that a stronger buff of the same kind beats.
+  const weaker = useMemo(
+    () => new Map(groups.map((g) => [g.id, weakerBuffs(g, level)])),
+    [groups, level],
+  );
+  const hiddenCount = [...weaker.values()].reduce((n, set) => n + set.size, 0);
   const [tip, setTip] = useState<Tip | null>(null);
   const text = query.trim().toLowerCase();
   const matches = (entry: Entry) =>
@@ -162,7 +171,14 @@ export function Buffs({ snapshot }: { snapshot: Snapshot }) {
       id: group.id,
       label: group.label,
       single: group.single === true,
-      entries: entriesOf(group),
+      // A weaker buff stays in view while it is counted or was up at export.
+      entries: entriesOf(group).filter(
+        (e) =>
+          showAll ||
+          !weaker.get(group.id)?.has(e.id) ||
+          plan.includes(e.id) ||
+          exported.includes(e.id),
+      ),
       toggle: (entry: Entry) => setChosen(toggleBuff(plan, group, entry.choice!)),
     })),
   ];
@@ -193,6 +209,10 @@ export function Buffs({ snapshot }: { snapshot: Snapshot }) {
           onChange={(e) => setQuery(e.target.value)}
         />
         <div className="talent-actions">
+          <label className="buffs-all" title={`${hiddenCount} lower-level buffs are hidden: a higher rank or a higher-level consumable gives more of exactly the same stats.`}>
+            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+            Show lower-level buffs
+          </label>
           {snapshot.auras !== undefined && (
             <button type="button" className="secondary" disabled={same} onClick={() => setChosen(undefined)}>
               Back to buffs at export

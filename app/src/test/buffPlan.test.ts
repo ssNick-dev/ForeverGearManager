@@ -5,6 +5,7 @@ import {
   exportedBuffIds,
   toggleBuff,
   uncatalogued,
+  weakerBuffs,
   withPlannedBuffs,
 } from "../engine/buffPlan";
 import { resolveAuras } from "../engine/modifiers";
@@ -99,5 +100,21 @@ describe("choosing buffs", () => {
     const devotion = pick("party", "Devotion Aura");
     expect(value([devotion.id], "armor") - value([], "armor")).toBe(735);
     expect(withPlannedBuffs(live, undefined)).toBe(live);
+  });
+});
+
+describe("weaker buffs", () => {
+  it("hides lower ranks but keeps the best and buffs with other stats", () => {
+    const scrolls = weakerBuffs(group("scroll"), 60);
+    expect(scrolls.has(pick("scroll", "Scroll of Strength III").id)).toBe(true);
+    expect(scrolls.has(pick("scroll", "Scroll of Strength IV").id)).toBe(false);
+    const elixirs = weakerBuffs(group("elixir"), 60);
+    // Mongoose adds crit as well, so it does not replace Greater Agility.
+    expect(elixirs.has(pick("elixir", "Elixir of Greater Agility").id)).toBe(false);
+    expect(elixirs.has(pick("elixir", "Elixir of Lesser Agility").id)).toBe(true);
+  });
+  it("keeps a lower rank when the character cannot use the better one yet", () => {
+    const scrolls = weakerBuffs(group("scroll"), 40);
+    expect(scrolls.has(pick("scroll", "Scroll of Strength III").id)).toBe(false);
   });
 });
