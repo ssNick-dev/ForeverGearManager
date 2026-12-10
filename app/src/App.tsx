@@ -218,7 +218,7 @@ export default function App() {
           ) : screen === 'check' ? (
             <AddonCheck snapshot={active} />
           ) : screen === 'inventory' ? (
-            <Inventory key={active.uid} snapshot={active} />
+            <Inventory key={active.uid} snapshot={active} onDeleteAll={() => remove(active)} />
           ) : (
             <SetBuilder key={active.uid} snapshot={active} />
           )}

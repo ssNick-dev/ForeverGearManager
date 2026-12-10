@@ -3564,3 +3564,8 @@ body {
 .upgrade-group .link { font-weight: 700; color: #f8b700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 12px; }
 .upgrade-slots { position: sticky; top: 72px; align-self: start; }
 .char-sections { border-top: 0; padding-top: 0; }
+
+/* Inventory: deleting everything sits apart from the filters, in red. */
+.delete-all { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+button.secondary.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+button.secondary.danger:hover { background: color-mix(in srgb, var(--bad) 14%, transparent); }
