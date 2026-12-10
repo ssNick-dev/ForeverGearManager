@@ -41,7 +41,8 @@ function compare(a: ItemInstance, b: ItemInstance, sort: string, descending: boo
   return result || b.quality - a.quality || (b.ilvl ?? 0) - (a.ilvl ?? 0) || a.name.localeCompare(b.name)
 }
 
-export function Inventory({ snapshot }: { snapshot: Snapshot }) {
+export function Inventory({ snapshot, onDeleteAll }: { snapshot: Snapshot; /** Removes this character's imported items from the browser. */ onDeleteAll?: () => void }) {
+  const [confirming, setConfirming] = useState(false)
   const [search, setSearch] = useState('')
   const [locations, setLocations] = useState<Set<Pool>>(new Set(POOLS))
   const [slot, setSlot] = useState('')
@@ -157,8 +158,32 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
         </select>
         {/* Always in the same place, so clearing never moves the other controls. */}
         <button type="button" className="secondary" disabled={!filtersActive} onClick={clearAll}>
-          Clear all
+          Reset filters
         </button>
+        {onDeleteAll && (
+          <div className="toolbar-right delete-all">
+            {confirming ? (
+              <>
+                <span className="warn-text">Delete all {items.length} items of this character from this browser?</span>
+                <button type="button" className="secondary danger" onClick={onDeleteAll}>
+                  Delete
+                </button>
+                <button type="button" className="secondary" onClick={() => setConfirming(false)}>
+                  Keep
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="secondary danger"
+                title="Removes everything imported for this character from this browser. Your game is not touched, and you can import again at any time. Saved sets and stat priorities are kept."
+                onClick={() => setConfirming(true)}
+              >
+                Delete all items
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="result-line">
