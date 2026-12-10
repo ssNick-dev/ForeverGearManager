@@ -104,7 +104,17 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
     setHover(item && anchor ? { item, anchor } : null)
 
   const filtersActive =
-    search !== '' || slot !== '' || minQuality > 0 || locations.size !== POOLS.length
+    search !== '' || slot !== '' || minQuality > 0 || locations.size !== POOLS.length || sortIsStat
+
+  function clearAll() {
+    setSearch('')
+    setSlot('')
+    setMinQuality(0)
+    setLocations(new Set(POOLS))
+    // Sorting by a stat hides items without it, so it goes back to item level too.
+    setSort('ilvl')
+    setDescending(true)
+  }
 
   return (
     <div className="inventory">
@@ -145,6 +155,10 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
             </option>
           ))}
         </select>
+        {/* Always in the same place, so clearing never moves the other controls. */}
+        <button type="button" className="secondary" disabled={!filtersActive} onClick={clearAll}>
+          Clear all
+        </button>
       </div>
 
       <div className="result-line">
@@ -153,19 +167,6 @@ export function Inventory({ snapshot }: { snapshot: Snapshot }) {
             {filtered.length} of {items.length} items
           </span>
           {sortIsStat && ` · showing only items with ${statLabel(sort)}`}
-          {filtersActive && (
-            <button
-              className="link"
-              onClick={() => {
-                setSearch('')
-                setSlot('')
-                setMinQuality(0)
-                  setLocations(new Set(POOLS))
-              }}
-            >
-              Clear filters
-            </button>
-          )}
         </span>
         <div className="toolbar-right">
           <label className="sort-label">

@@ -8,8 +8,9 @@ import { goalsFor, unusable, WEIGHTS_SOURCE } from '../engine/upgrades'
 import { loadBuilder, saveBuilder } from '../lib/builderStore'
 import { formatStat } from '../lib/format'
 import { loadItemDb, type DbItem } from '../lib/itemdb'
-import { orderStatKeys, QUALITY_NAMES, statLabel } from '../lib/stats'
-import { LOCATION_LABEL, type ItemInstance, type Snapshot } from '../lib/types'
+import { orderStatKeys, statLabel } from '../lib/stats'
+import { LOCATION_LABEL, type Snapshot } from '../lib/types'
+import { ItemName } from './ItemName'
 import { Simulation } from './Simulation'
 import { StatGoals } from './StatGoals'
 
@@ -25,11 +26,6 @@ function show(value: number, unit: string): string {
 function signed(value: number, unit: string): string {
   const text = show(Math.abs(value), unit)
   return value > 0 ? `+${text}` : value < 0 ? `-${text}` : ''
-}
-
-function ItemName({ item }: { item?: ItemInstance }) {
-  if (!item) return <span className="muted">Empty</span>
-  return <span className={`q${item.quality}`} title={QUALITY_NAMES[item.quality]}>{item.name}</span>
 }
 
 /** Finds the best set the character can make from the gear it owns. */
@@ -237,7 +233,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
                           <ItemName item={c.from} />
                         </td>
                         <td>
-                          <ItemName item={c.to} />
+                          <ItemName item={c.to} compare={c.from} />
                         </td>
                         <td className="muted">{c.to ? LOCATION_LABEL[c.to.location] : ''}</td>
                       </tr>
