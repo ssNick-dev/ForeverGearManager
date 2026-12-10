@@ -81,6 +81,13 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
     }, 30)
   }
 
+  // Search once without being asked, so the result and the simulation are there on arrival.
+  const ready = db !== null && !nothingToRank
+  useEffect(() => {
+    if (ready && result === null && !busy) run()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready])
+
   function openSet(set: GearSet) {
     saveBuilder(characterKey, { ...loadBuilder(characterKey), current: toSaved(set, byUid) })
     onNavigate?.('builder')
