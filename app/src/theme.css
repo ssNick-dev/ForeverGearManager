@@ -3569,3 +3569,36 @@ body {
 .delete-all { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 button.secondary.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
 button.secondary.danger:hover { background: color-mix(in srgb, var(--bad) 14%, transparent); }
+
+/* ---------- Bag window palette ----------
+   Colours sampled from the in-game bag window: its charcoal grey inside
+   (#27282b), the darker wells of the search box and slots (#151618), and the
+   bronze of its frame (#8d6a3c highlight, #62451d body, #312613 shadow).
+   The frame is redrawn as two lines of CSS, not copied art. */
+:root {
+  --bg: #27282b;
+  --surface-0: #232427;
+  --surface-1: #2b2c30;
+  --surface-2: #323338;
+  --surface-3: #3b3c42;
+  --inset: #151618;
+  --line: #4a3a22;
+  --line-strong: #62451d;
+  --gold-line: #8d6a3c;
+}
+html { background: #27282b; }
+body { background: #27282b; }
+.topbar { background: #1b1c1e; border-bottom: 1px solid #62451d; box-shadow: 0 1px 0 #312613; }
+.hero { background: linear-gradient(180deg, #202123, #27282b); border-bottom: 1px solid #62451d; }
+.panel, .stat-panel, .spec-card, .overlay-sheet, .overlay-sheet .panel, .tooltip {
+  background-color: #1f2023;
+  border: 1px solid #62451d;
+  box-shadow: inset 0 0 0 1px #312613, 0 0 0 1px rgb(141 106 60 / 0.35);
+  backdrop-filter: none;
+}
+.gear-rows { background: none; border-left: 0; border-right: 0; border-bottom: 0; box-shadow: none; }
+.spec-card:hover { border-color: #8d6a3c; background-color: #26272a; }
+.site-foot { background: #1b1c1e; border-top: 1px solid #62451d; }
+.char-sections { border-top-color: #4a3a22; }
+.spec-more { border-top-color: #4a3a22; }
+.buff-cell .buff-tile, .spec-icon { background-color: #151618; }
