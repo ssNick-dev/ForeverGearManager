@@ -3164,3 +3164,50 @@ html {
 .optimizer-table span[class^='q'] {
   color: var(--qt, var(--q));
 }
+
+/* Simulated fights (Optimizer) */
+.sim-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 8px;
+  align-items: end;
+}
+@media (max-width: 700px) {
+  .sim-controls {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.sim-controls label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.sim-controls select {
+  width: 100%;
+  min-width: 0;
+}
+.sim-controls button {
+  /* Wide enough for both labels, so the row does not move while simulating. */
+  min-width: 120px;
+}
+.sim-table td.num,
+.sim-table th.num {
+  font-family: var(--body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sim-table .sim-ranked {
+  color: var(--text-strong);
+}
+.sim-table tr.sim-first td:first-child {
+  color: var(--gold, var(--text-strong));
+}
+.sim-table td {
+  vertical-align: top;
+}
+.sim-table {
+  margin-top: 6px;
+}
+.sim-table th[title] {
+  cursor: help;
+}
