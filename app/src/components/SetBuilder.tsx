@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { resolveAuras, talentSummary } from '../engine/modifiers'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { resolveAuras, talentTrees } from '../engine/modifiers'
 import {
   assign, candidates, checkGoals, equippedSet, fromSaved, itemsByUid, offHandBlocked,
   ALL_SLOTS, SET_SLOTS, statLines, toSaved, type GearSet,
 } from '../engine/sets'
-import { withPlannedBuffs } from '../engine/buffPlan'
-import { withPlannedTalents } from '../engine/talentPlan'
+import { buffIcon, withPlannedBuffs } from '../engine/buffPlan'
+import { pointsFromTalents, treeTotal, withPlannedTalents } from '../engine/talentPlan'
 import { loadBuilder, saveBuilder, type BuilderState } from '../lib/builderStore'
 import { formatStat } from '../lib/format'
 import { orderStatKeys, statLabel, statShort } from '../lib/stats'
@@ -14,6 +14,10 @@ import { StatGoals } from './StatGoals'
 import { ItemIcon } from './ItemTile'
 import { wowheadLink } from '../lib/wowhead'
 import { ItemTooltip } from './ItemTooltip'
+import { Buffs } from './Buffs'
+import { GameIcon } from './GameIcon'
+import { Overlay } from './Overlay'
+import { Talents } from './Talents'
 
 // Laid out like the in-game character sheet: armor down the left, the rest
 // down the right, weapons along the bottom.
@@ -67,7 +71,7 @@ function show(value: number, unit: string): string {
   return unit === '%' ? `${value.toFixed(2)}%` : formatStat(value)
 }
 
-export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNavigate?: (screen: 'talents' | 'buffs') => void }) {
+export function SetBuilder({ snapshot }: { snapshot: Snapshot }) {
   const characterKey = snapshot.character.key
   const byUid = useMemo(() => itemsByUid(snapshot.items), [snapshot])
   const worn = useMemo(() => equippedSet(snapshot), [snapshot])
@@ -82,6 +86,14 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
   const [rankBy, setRankBy] = useState('')
   const [name, setName] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
+  /** The talent sheet or the buff picker, open over the page. */
+  const [sheet, setSheet] = useState<'talents' | 'buffs' | null>(null)
+  const closeSheet = useCallback(() => {
+    // The sheets save their own choice; take it over so the totals follow.
+    const saved = loadBuilder(characterKey)
+    setStored((now) => ({ ...now, plannedTalents: saved.plannedTalents, plannedBuffs: saved.plannedBuffs }))
+    setSheet(null)
+  }, [characterKey])
   const [hover, setHover] = useState<{ item: ItemInstance; anchor: DOMRect; side: 'left' | 'right' } | null>(null)
 
   // Persist the working set and baselines as they change.
@@ -112,6 +124,8 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
   )
   // Only buffs that change a sheet number are worth counting out loud.
   const auras = useMemo(() => resolveAuras(planned.auras).filter((a) => a.effects.length > 0), [planned])
+  const trees = useMemo(() => talentTrees(snapshot.character.class), [snapshot])
+  const talentPoints = useMemo(() => pointsFromTalents(snapshot.character.class, planned.talents), [snapshot, planned])
   const hasSheet = Object.keys(snapshot.sheet).length > 0
   const orderedLines = orderStatKeys(lines.map((l) => l.stat)).map((stat) => lines.find((l) => l.stat === stat)!)
   const goals = useMemo(() => stored.goals ?? [], [stored.goals])
@@ -301,26 +315,11 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
           </div>
 
           <div className="sheet-foot">
-            {usesTables && exported && (
-              <p className="sheet-counted small">
-                Counting talents{' '}
-                <button type="button" className="link" onClick={() => onNavigate?.('talents')}>
-                  {planned.talents === undefined ? 'none read from the game' : talentSummary(snapshot.character.class, planned.talents)}
-                </button>{' '}
-                and{' '}
-                <button type="button" className="link" onClick={() => onNavigate?.('buffs')}>
-                  {auras.length} {auras.length === 1 ? 'buff' : 'buffs'}
-                </button>{' '}
-                <span className="hint" title={TOTALS_HELP.tables}>
-                  ?
-                </span>
-              </p>
-            )}
             {usesTables && !exported && hasSheet && (
               <>
                 <p className="notice small">
-                  This export has no talents or buffs. Update the addon and export again, or pick them on the Talents and
-                  Buffs tabs.
+                  This export has no talents or buffs. Update the addon and export again, or pick them under Specialization and
+                  Buffs below.
                 </p>
                 <label className="check-label">
                   <input
@@ -429,6 +428,71 @@ export function SetBuilder({ snapshot, onNavigate }: { snapshot: Snapshot; onNav
 
         </div>
       </div>
+
+      <div className="char-sections">
+        <section className="char-section">
+          <h2>
+            Specialization{' '}
+            <span className="hint" title={TOTALS_HELP.tables}>
+              ?
+            </span>
+          </h2>
+          <div className="spec-cards">
+            {trees.map((tree, index) => {
+              const points = treeTotal(talentPoints, index)
+              // The talent at the bottom of a tree carries the icon the game shows for it.
+              const deepest = tree.talents.reduce((a, b) => (b.r > a.r ? b : a), tree.talents[0])
+              return (
+                <button key={tree.name} type="button" className={points > 0 ? 'spec-card on' : 'spec-card'} onClick={() => setSheet('talents')}>
+                  <span className="spec-icon">{deepest?.i && <GameIcon name={deepest.i} size={44} large />}</span>
+                  <span className="spec-text">
+                    <span className="spec-name">{tree.name}</span>
+                    <span className="spec-points">
+                      {points} {points === 1 ? 'point' : 'points'} spent
+                    </span>
+                  </span>
+                  <span className="spec-more">View talent details ›</span>
+                </button>
+              )
+            })}
+            {trees.length === 0 && <p className="muted small">No talent data for this class.</p>}
+          </div>
+        </section>
+        <section className="char-section">
+          <h2>Buffs</h2>
+          <button type="button" className="spec-card buffs-card on" onClick={() => setSheet('buffs')}>
+            <span className="buffs-strip">
+              {auras.length === 0 && <span className="muted">No buffs counted</span>}
+              {auras.slice(0, 14).map((aura) => {
+                const icon = aura.id !== undefined ? buffIcon(aura.id) : undefined
+                return (
+                  <span key={aura.id ?? aura.name} className="buffs-strip-icon" title={`${aura.name}: ${aura.effects.join(', ')}`}>
+                    {icon ? <GameIcon name={icon} size={30} /> : aura.name.slice(0, 1)}
+                  </span>
+                )
+              })}
+              {auras.length > 14 && <span className="muted small">+{auras.length - 14}</span>}
+            </span>
+            <span className="spec-text">
+              <span className="spec-points">
+                {auras.length} {auras.length === 1 ? 'buff' : 'buffs'} counted
+              </span>
+            </span>
+            <span className="spec-more">Change buffs ›</span>
+          </button>
+        </section>
+      </div>
+
+      {sheet === 'talents' && (
+        <Overlay title="Talents" onClose={closeSheet}>
+          <Talents snapshot={snapshot} />
+        </Overlay>
+      )}
+      {sheet === 'buffs' && (
+        <Overlay title="Buffs" onClose={closeSheet}>
+          <Buffs snapshot={snapshot} />
+        </Overlay>
+      )}
 
       {hover && <ItemTooltip item={hover.item} anchor={hover.anchor} side={hover.side} equipped={picking && current !== hover.item && candidates(activeSlot, [hover.item]).length > 0 ? current : undefined} />}
     </div>

@@ -14,12 +14,31 @@ import { resolveAuras } from "../engine/modifiers";
 import { loadBuilder, saveBuilder } from "../lib/builderStore";
 import { useSpellIconUrl } from "../lib/icons";
 import { dbIconUrl } from "../lib/itemdb";
+import { statShort } from "../lib/stats";
 import type { Snapshot } from "../lib/types";
 import { HoverTip, type Tip, type TipLine } from "./HoverTip";
 
 function effectOf(id: number): { effects: string[]; observed: boolean } {
   const [aura] = resolveAuras([{ id }]);
   return { effects: aura.effects, observed: aura.source === "observed" };
+}
+
+const PERCENT = new Set(["crit", "hit", "dodge", "parry", "block"]);
+
+/** What a buff gives, short enough to sit under its icon: "+25 Str". */
+function shortEffects(id: number): string[] {
+  // The same stat named twice (two effects of one spell) reads as one amount.
+  const sums = new Map<string, { kind: string; stat: string; amount: number }>();
+  for (const [kind, stat, amount] of resolveAuras([{ id }])[0].raw ?? []) {
+    const known = sums.get(`${kind}:${stat}`);
+    if (known) known.amount += amount;
+    else sums.set(`${kind}:${stat}`, { kind, stat, amount });
+  }
+  return [...sums.values()].map(({ kind, stat, amount }) => {
+    const name = stat === "all" ? "All" : stat.split("+").map(statShort).join("/");
+    const unit = kind === "statPct" || PERCENT.has(stat) ? "%" : "";
+    return `${amount < 0 ? "" : "+"}${amount}${unit} ${name}`;
+  });
 }
 
 interface Entry {
@@ -88,20 +107,28 @@ function BuffIcon({
   const found = useSpellIconUrl(entry.icon ? undefined : entry.id);
   const url = entry.icon ? dbIconUrl(entry.icon) : found;
   if (hidden) return null;
+  const labels = shortEffects(entry.id);
   return (
     <button
       type="button"
-      className={on ? "buff-tile on" : "buff-tile"}
+      className={on ? "buff-cell on" : "buff-cell"}
       aria-pressed={on}
       aria-label={entry.name}
-      style={url ? { backgroundImage: `url(${url})` } : undefined}
       onClick={onToggle}
-      onMouseEnter={(e) => onTip(e.currentTarget.getBoundingClientRect())}
+      onMouseEnter={(e) => onTip(e.currentTarget.firstElementChild!.getBoundingClientRect())}
       onMouseLeave={() => onTip(null)}
-      onFocus={(e) => onTip(e.currentTarget.getBoundingClientRect())}
+      onFocus={(e) => onTip(e.currentTarget.firstElementChild!.getBoundingClientRect())}
       onBlur={() => onTip(null)}
     >
-      {!url && <span aria-hidden="true">?</span>}
+      <span className="buff-tile" style={url ? { backgroundImage: `url(${url})` } : undefined}>
+        {!url && <span aria-hidden="true">?</span>}
+      </span>
+      <span className="buff-label">
+        {labels.slice(0, 2).map((label) => (
+          <span key={label}>{label}</span>
+        ))}
+        {labels.length > 2 && <span>+{labels.length - 2} more</span>}
+      </span>
     </button>
   );
 }
