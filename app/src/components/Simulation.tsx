@@ -14,8 +14,8 @@ import type { ItemInstance, Snapshot } from '../lib/types'
 const QUICK_ITERATIONS = 1000
 /** Fights for each single-item trial. Fewer than a full run: a swap only counts when it wins by more than chance. */
 const TRIAL_ITERATIONS = 300
-/** Most single-item swaps tried in one run. */
-const TRIAL_LIMIT = 40
+/** Most single-item swaps tried in one run: every candidate is tried. */
+const TRIAL_LIMIT = Infinity
 const PICK = 'Simulation pick'
 
 interface Row {
@@ -77,7 +77,7 @@ export function Simulation({
   const [setupId, setSetupId] = useState<string | undefined>(undefined)
   const setup = setups.find((s) => s.id === setupId) ?? guess
   const [rankChoice, setRankChoice] = useState<RankBy | undefined>(undefined)
-  const rankBy: RankBy = rankChoice ?? (setup?.tank ? 'tps' : 'dps')
+  const rankBy: RankBy = rankChoice ?? (setup?.tank ? (goalHint.includes('effective health') ? 'dtps' : 'tps') : 'dps')
   const [iterations, setIterations] = useState(QUICK_ITERATIONS)
   const [outcomes, setOutcomes] = useState<{
     key: string
@@ -185,7 +185,6 @@ export function Simulation({
         const results = await sim.done
         return { outcomes: results.map((r) => readSimResult(r, count)), notes: built.flatMap((b) => b.notes) }
       }
-      planned += (TRIAL_LIMIT + 1) * trialFights
       const first = await simulate(rows.map((r) => r.set), iterations, 'Simulating your sets')
 
       // Then let the simulator try what stat weights cannot judge: items with effects, weapons, and what is equipped.
@@ -202,7 +201,7 @@ export function Simulation({
       const base = rows[start].set
       const baseName = rows[start].label === 'Equipped' ? 'what you have equipped' : `the ${rows[start].label.toLowerCase()}`
       const { trials, skipped } = trialSwaps(snapshot, base, current.set, db, goals, unusable, TRIAL_LIMIT)
-      planned += (trials.length === 0 ? -(TRIAL_LIMIT + 1) : trials.length - TRIAL_LIMIT) * trialFights
+      if (trials.length > 0) planned += (trials.length + 1) * trialFights
       let pick: Row | undefined
       let verdict = `Best in the simulation is ${baseName}. No single item swap beats it by more than chance.`
       if (trials.length > 0) {
