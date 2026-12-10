@@ -3602,3 +3602,6 @@ body { background: #27282b; }
 .char-sections { border-top-color: #4a3a22; }
 .spec-more { border-top-color: #4a3a22; }
 .buff-cell .buff-tile, .spec-icon { background-color: #151618; }
+
+/* Tooltips are drawn at the top of the page, above overlays. */
+.tooltip { z-index: 90; }

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { anchorTooltip, type Side } from '../lib/tooltipPlace'
 
 export interface TipLine {
@@ -34,7 +35,8 @@ export function HoverTip({ tip }: { tip: Tip }) {
     box.style.top = `${at.top}px`
     box.style.visibility = 'visible'
   }, [tip])
-  return (
+  // Drawn at the top of the page, so no panel's filter or transform can move it.
+  return createPortal(
     <div ref={ref} className="tooltip" style={{ width: WIDTH, visibility: 'hidden' }} role="tooltip">
       <div className={`tooltip-name ${tip.titleClass ?? ''}`}>{tip.title}</div>
       {tip.meta && <div className="tooltip-meta">{tip.meta}</div>}
@@ -48,6 +50,7 @@ export function HoverTip({ tip }: { tip: Tip }) {
           ))}
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   )
 }
