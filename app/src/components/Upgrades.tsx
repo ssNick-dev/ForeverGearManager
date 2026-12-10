@@ -5,7 +5,7 @@ import { findUpgrades, goalsFor, scoreStats, UPGRADE_SLOTS, unusable, WEIGHTS_SO
 import { formatStat } from '../lib/format'
 import { dbIconUrl, loadItemDb, type DbItem, type ItemDb, type SourceKind } from '../lib/itemdb'
 import { orderStatKeys, statLabel, statShort } from '../lib/stats'
-import type { Snapshot } from '../lib/types'
+import type { ItemInstance, Snapshot } from '../lib/types'
 import { HoverTip, type Tip, type TipLine } from './HoverTip'
 
 const SOURCES: { id: SourceKind | 'unknown'; label: string }[] = [
@@ -65,7 +65,8 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
   const [db, setDb] = useState<ItemDb | null>(null)
   const [failed, setFailed] = useState(false)
   const [stored, setStored] = useState<Stored>(() => load(characterKey))
-  const [slotId, setSlotId] = useState('head')
+  /** One slot, or every slot at once with its best few items. */
+  const [slotId, setSlotId] = useState('all')
   const [editing, setEditing] = useState(false)
   const [tip, setTip] = useState<Tip | null>(null)
 
@@ -119,9 +120,13 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
     )
   }
 
-  const slot = UPGRADE_SLOTS.find((s) => s.id === slotId)!
-  const result = perSlot.get(slotId)
-  const shown = (result?.list ?? []).filter((u) => !stored.upgradesOnly || u.gain > 0)
+  const everySlot = slotId === 'all'
+  const listFor = (id: string) => (perSlot.get(id)?.list ?? []).filter((u) => !stored.upgradesOnly || u.gain > 0)
+  const groups = everySlot
+    ? UPGRADE_SLOTS.map((s) => ({ slot: s, rows: listFor(s.id).slice(0, OVERVIEW_ROWS) })).filter((g) => g.rows.length > 0)
+    : [{ slot: UPGRADE_SLOTS.find((s) => s.id === slotId)!, rows: listFor(slotId) }]
+  const slot = groups[0]?.slot ?? UPGRADE_SLOTS[0]
+  const shown = groups.flatMap((g) => g.rows)
   const toggleSource = (id: string) =>
     setStored({
       ...stored,
@@ -235,6 +240,10 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
 
       <div className="upgrades-body">
         <section className="panel upgrade-slots">
+          <button className={everySlot ? 'slot-row on' : 'slot-row'} onClick={() => setSlotId('all')}>
+            <span>All slots</span>
+            <span className="muted">best {OVERVIEW_ROWS} each</span>
+          </button>
           {UPGRADE_SLOTS.map((s) => {
             const best = perSlot.get(s.id)?.list[0]
             const gain = best && best.gain > 0 ? best.gain : 0
@@ -248,26 +257,12 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
         </section>
 
         <section className="panel upgrade-list">
-          <h3>{slot.label}</h3>
-          <p className="muted small">
-            {slot.setSlots.map((setSlot) => {
-              const item = worn(setSlot)
-              return (
-                <span key={setSlot} className="wearing">
-                  Wearing{' '}
-                  {item ? (
-                    <>
-                      <span className={`q${item.quality} qname`}>{item.name}</span> (score {formatStat(scoreStats(item.stats, weights, slotId))})
-                    </>
-                  ) : (
-                    'nothing'
-                  )}
-                  .{' '}
-                </span>
-              )
-            })}
-            {slot.setSlots.length > 1 && 'Gains are against the weaker of the two.'}
-          </p>
+          <h3>{everySlot ? 'Best upgrades for every slot' : slot.label}</h3>
+          {!everySlot && (
+            <p className="muted small">
+              <Wearing slot={slot} worn={worn} weights={weights} />
+            </p>
+          )}
           {!hasWeights ? (
             <p className="muted">
               {goals.length === 0 && stored.goal !== 'custom'
@@ -291,8 +286,20 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
                   <th>Where to get it</th>
                 </tr>
               </thead>
-              <tbody>
-                {shown.map((u) => {
+              {groups.map((group) => (
+              <tbody key={group.slot.id}>
+                {everySlot && (
+                  <tr className="upgrade-group">
+                    <th colSpan={5}>
+                      <button type="button" className="link" onClick={() => setSlotId(group.slot.id)}>
+                        {group.slot.label}
+                      </button>
+                      <span className="muted small"> <Wearing slot={group.slot} worn={worn} weights={weights} /></span>
+                    </th>
+                  </tr>
+                )}
+                {group.rows.map((u) => {
+                  const slotId = group.slot.id
                   const blocked = stored.showUnusable ? unusable(u.item, snapshot, slotId) : undefined
                   const order = orderStatKeys(u.changes.map(([s]) => s))
                   return (
@@ -354,6 +361,7 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
                   )
                 })}
               </tbody>
+              ))}
             </table>
           )}
           <p className="muted small">
@@ -364,6 +372,33 @@ export function Upgrades({ snapshot }: { snapshot: Snapshot }) {
       </div>
       {tip && <HoverTip tip={tip} />}
     </div>
+  )
+}
+
+/** Items shown per slot when every slot is listed. */
+const OVERVIEW_ROWS = 3
+
+function Wearing({ slot, worn, weights }: { slot: (typeof UPGRADE_SLOTS)[number]; worn: (setSlot: string) => ItemInstance | undefined; weights: Weights }) {
+  return (
+    <>
+      {slot.setSlots.map((setSlot) => {
+        const item = worn(setSlot)
+        return (
+          <span key={setSlot} className="wearing">
+            Wearing{' '}
+            {item ? (
+              <>
+                <span className={`q${item.quality} qname`}>{item.name}</span> (score {formatStat(scoreStats(item.stats, weights, slot.id))})
+              </>
+            ) : (
+              'nothing'
+            )}
+            .{' '}
+          </span>
+        )
+      })}
+      {slot.setSlots.length > 1 && 'Gains are against the weaker of the two.'}
+    </>
   )
 }
 
