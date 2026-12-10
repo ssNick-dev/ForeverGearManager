@@ -70,7 +70,7 @@ function uniqueLimit(item: ItemInstance): { key: string; limit: number } | undef
   return undefined
 }
 
-function breaksUnique(set: GearSet, byUid: Map<string, ItemInstance>): boolean {
+export function breaksUnique(set: GearSet, byUid: Map<string, ItemInstance>): boolean {
   const counts = new Map<string, number>()
   for (const uid of Object.values(set)) {
     const item = uid ? byUid.get(uid) : undefined
