@@ -50,7 +50,12 @@ export interface OptimizeResult {
   changes: { slotId: string; from?: ItemInstance; to?: ItemInstance }[]
   /** Sets whose totals were worked out. */
   evaluated: number
+  /** The best few sets the search ended with, best first; the first is `best`. */
+  top: SetScore[]
 }
+
+/** How many of the best sets a search hands back for a closer look. */
+export const TOP_SETS = 5
 
 const EPSILON = 1e-9
 const PAIRS: Record<string, string> = { finger1: 'finger2', finger2: 'finger1', trinket1: 'trinket2', trinket2: 'trinket1' }
@@ -177,11 +182,14 @@ export function optimize(snapshot: Snapshot, goals: StatGoal[], options: Optimiz
     }
   }
 
-  const best = beam[0]
+  const top = beam.slice(0, TOP_SETS)
+  const best = top[0]
   // A ring or trinket that stays on keeps its slot, so only real swaps show as changes.
-  for (const [a, b] of [['finger1', 'finger2'], ['trinket1', 'trinket2']]) {
-    if ((best.set[a] !== undefined && best.set[a] === start[b]) || (best.set[b] !== undefined && best.set[b] === start[a])) {
-      ;[best.set[a], best.set[b]] = [best.set[b], best.set[a]]
+  for (const { set } of top) {
+    for (const [a, b] of [['finger1', 'finger2'], ['trinket1', 'trinket2']]) {
+      if ((set[a] !== undefined && set[a] === start[b]) || (set[b] !== undefined && set[b] === start[a])) {
+        ;[set[a], set[b]] = [set[b], set[a]]
+      }
     }
   }
   const changes = SET_SLOTS.filter((slot) => best.set[slot.id] !== start[slot.id]).map((slot) => ({
@@ -189,5 +197,5 @@ export function optimize(snapshot: Snapshot, goals: StatGoal[], options: Optimiz
     from: start[slot.id] ? byUid.get(start[slot.id]!) : undefined,
     to: best.set[slot.id] ? byUid.get(best.set[slot.id]!) : undefined,
   }))
-  return { best, current, changes, evaluated }
+  return { best, current, changes, evaluated, top }
 }

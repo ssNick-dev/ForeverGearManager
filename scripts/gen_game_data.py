@@ -432,7 +432,7 @@ def build_buffs(db, spells, auras):
     base = os.path.join(SRC, 'ui/features/settings/model')
     for file in ('buffs_debuffs_auto_gen.ts', 'buffs_debuffs.ts'):
         text = open(os.path.join(base, file), encoding='utf-8').read()
-        for const, _kind, scope, body in BUFF_INPUT_RE.findall(text):
+        for const, kind, scope, body in BUFF_INPUT_RE.findall(text):
             if 'showWhen' in body:
                 # Shown only for some specs or for saved settings (Darkspear is not in the game).
                 continue
@@ -442,12 +442,17 @@ def build_buffs(db, spells, auras):
             ranked = re.findall(r"fromSpellId\((\d+)\), label: '([^']*)'", body)
             picks = ranked or [(i, label.group(1) if label else re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', const))
                                for i in re.findall(r"actionId: ActionId\.fromSpellId\((\d+)\)", body) if i not in improved]
-            for spell_id, name in picks:
+            for rank, (spell_id, name) in enumerate(picks, 1):
                 target = aura_of(int(spell_id))
                 if target is None or target in seen:
                     continue
                 seen.add(target)
                 row = {'id': target, 'n': name}
+                if field:
+                    # The WoWSims simulator field this buff sets: a boolean buff is true, a ranked
+                    # buff its rank, a tristate or stepped buff its first step (the plain buff).
+                    value = rank if kind == 'Ranked' else True if kind == 'Boolean' else 1
+                    row['s'] = [scope.lower(), field.group(1), value]
                 if int(spell_id) in icons:
                     row['i'] = icons[int(spell_id)]
                 if len(ranked) > 1 and field:
