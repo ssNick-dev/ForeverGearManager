@@ -84,3 +84,15 @@ describe('gear optimizer', () => {
     expect(value(b.best.lines, 'strength')).toBeGreaterThanOrEqual(value(a.best.lines, 'strength'))
   })
 })
+
+describe("effective health", () => {
+  it("follows the armor formula against a level 63 attacker", async () => {
+    const { effectiveHealth } = await import("../engine/optimizer");
+    const line = (stat: string, value: number) => ({ stat, value }) as never;
+    // 5755 armor halves a level 63 attacker's hit (400 + 85 x 63 = 5755), so health counts double.
+    expect(effectiveHealth([line("health", 5000), line("armor", 5755)], 63)).toBeCloseTo(10000, 6);
+    // Armor never cuts more than 75%.
+    expect(effectiveHealth([line("health", 5000), line("armor", 100000)], 63)).toBeCloseTo(20000, 6);
+    expect(effectiveHealth([line("health", 5000)], 63)).toBe(5000);
+  });
+});

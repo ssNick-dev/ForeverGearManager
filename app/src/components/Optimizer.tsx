@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { exportedBuffIds, withPlannedBuffs } from '../engine/buffPlan'
-import { optimize, type OptimizeResult } from '../engine/optimizer'
+import { effectiveHealth, optimize, type OptimizeResult } from '../engine/optimizer'
+import { SIM_TARGET_LEVEL } from '../engine/simRequest'
 import { equippedSet, itemsByUid, SET_SLOTS, statLines, toSaved, type GearSet, type StatGoal } from '../engine/sets'
 import { pointsFromTalents, pointsToString, withPlannedTalents } from '../engine/talentPlan'
 import { goalsFor, unusable, WEIGHTS_SOURCE } from '../engine/upgrades'
@@ -14,6 +15,8 @@ import { StatGoals } from './StatGoals'
 
 /** The choice that ranks sets by the stat priorities alone. */
 const PRIORITIES_ONLY = 'priorities'
+/** The choice that ranks sets by effective health against physical hits. */
+const EFFECTIVE_HEALTH = 'effective-health'
 
 function show(value: number, unit: string): string {
   return unit === '%' ? `${value.toFixed(2)}%` : formatStat(value)
@@ -57,13 +60,14 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
   )
   const presets = useMemo(() => goalsFor(snapshot.character.class), [snapshot])
   const fallback = presets.find((g) => g.id === 'protection.pre-bis-balanced') ?? presets[0]
-  const chosen = stored.optimizeFor === PRIORITIES_ONLY ? undefined : presets.find((g) => g.id === stored.optimizeFor) ?? fallback
+  const byHealth = stored.optimizeFor === EFFECTIVE_HEALTH
+  const chosen = stored.optimizeFor === PRIORITIES_ONLY || byHealth ? undefined : presets.find((g) => g.id === stored.optimizeFor) ?? fallback
   const goals: StatGoal[] = useMemo(() => stored.goals ?? [], [stored.goals])
   const worn = useMemo(() => equippedSet(planned), [planned])
   const wornLines = useMemo(() => statLines(worn, planned, {}), [worn, planned])
   const byUid = useMemo(() => itemsByUid(snapshot.items), [snapshot])
-  const inputs = JSON.stringify([goals, chosen?.id ?? PRIORITIES_ONLY, stored.plannedTalents, stored.plannedBuffs])
-  const nothingToRank = !chosen && !goals.some((g) => g.on)
+  const inputs = JSON.stringify([goals, chosen?.id ?? stored.optimizeFor ?? PRIORITIES_ONLY, stored.plannedTalents, stored.plannedBuffs])
+  const nothingToRank = !chosen && !byHealth && !goals.some((g) => g.on)
 
   function run() {
     setBusy(true)
@@ -71,6 +75,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
     setTimeout(() => {
       const answer = optimize(planned, goals, {
         weights: chosen?.weights,
+        measure: byHealth ? (lines) => effectiveHealth(lines, SIM_TARGET_LEVEL) : undefined,
         unusable: (item, slotId) => {
           const row = db?.get(item.itemId)
           return row ? unusable(row, planned, slotId) : undefined
@@ -125,7 +130,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
               Optimize for{' '}
               <span
                 className="hint"
-                title={`The search looks at every piece of gear you own: equipped, bags and bank. First every minimum in your stat priorities must be met. Then the goal is pushed as high as it goes, and a stat above its maximum earns nothing for the part above. Goals are WoWSims' published stat weights (${WEIGHTS_SOURCE}). Talents and buffs are counted as set on the Character page.`}
+                title={`The search looks at every piece of gear you own: equipped, bags and bank. First every minimum in your stat priorities must be met. Then the goal is pushed as high as it goes, and a stat above its maximum earns nothing for the part above. Goals are WoWSims' published stat weights (${WEIGHTS_SOURCE}). Talents and buffs are counted as set on the Character page. Effective health is health divided by the share of a physical hit that gets through your armor against a level ${SIM_TARGET_LEVEL} attacker (armor formula from WoWSims Forever). It leaves out dodge, parry, block and Defense, so set minimums for those in your stat priorities.`}
               >
                 ?
               </span>
@@ -133,7 +138,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
           </header>
           <div className="optimizer-controls">
             <select
-              value={chosen?.id ?? PRIORITIES_ONLY}
+              value={chosen?.id ?? (byHealth ? EFFECTIVE_HEALTH : PRIORITIES_ONLY)}
               aria-label="Goal to optimize for"
               onChange={(e) => setStored({ ...stored, optimizeFor: e.target.value })}
             >
@@ -142,6 +147,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
                   {g.spec}: {g.label}
                 </option>
               ))}
+              <option value={EFFECTIVE_HEALTH}>Survival: Effective health (physical)</option>
               <option value={PRIORITIES_ONLY}>My stat priorities, in their order</option>
             </select>
             <button type="button" className="primary" disabled={busy || db === null || nothingToRank} onClick={run}>
@@ -193,6 +199,15 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
                     ? `All ${minimums.length} ${minimums.length === 1 ? 'minimum is' : 'minimums are'} met.`
                     : 'No minimums are set, so only the goal decides.'}
               </p>
+              {byHealth && (
+                <p>
+                  Effective health <span className="num-text">{Math.round(answer.current.score).toLocaleString()}</span> equipped,{' '}
+                  <span className="num-text">{Math.round(answer.best.score).toLocaleString()}</span> best{' '}
+                  <span className={answer.best.score >= answer.current.score ? 'gain' : 'loss'}>
+                    ({signed(Math.round(answer.best.score - answer.current.score), '') || 'no change'})
+                  </span>
+                </p>
+              )}
               {chosen && (
                 <p>
                   Goal value <span className="num-text">{answer.current.score.toFixed(1)}</span> equipped,{' '}
@@ -243,7 +258,7 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
                 const row = db?.get(item.itemId)
                 return row ? unusable(row, planned, slotId) : undefined
               }}
-              goalHint={chosen ? `${chosen.spec} ${chosen.label}` : ''}
+              goalHint={chosen ? `${chosen.spec} ${chosen.label}` : byHealth ? 'protection effective health' : ''}
               stale={stale}
               onOpen={openSet}
             />

@@ -23,6 +23,8 @@ import { scoreStats, type Weights } from './upgrades'
 export interface OptimizeOptions {
   /** Stat weights of the goal. Absent: the stat priorities alone decide. */
   weights?: Weights
+  /** A goal worked out from the whole character sheet of a set; it replaces the weights' goal value. */
+  measure?: (lines: StatLine[]) => number
   /** Says why an owned item cannot be worn in a slot; undefined when it can. */
   unusable?: (item: ItemInstance, slotId: string) => string | undefined
   /** How many of the best partial answers the search carries from slot to slot. */
@@ -137,12 +139,14 @@ const keyOf = (set: GearSet) => SET_SLOTS.map((s) => set[s.id] ?? '').join('|')
 export function optimize(snapshot: Snapshot, goals: StatGoal[], options: OptimizeOptions = {}): OptimizeResult {
   const byUid = itemsByUid(snapshot.items)
   const width = options.beam ?? 40
-  const useScore = options.weights !== undefined
+  const useScore = options.weights !== undefined || options.measure !== undefined
   const start = options.start ?? equippedSet(snapshot)
   let evaluated = 0
   const score = (set: GearSet) => {
     evaluated++
-    return scoreSet(set, snapshot, goals, options.weights, byUid)
+    const scored = scoreSet(set, snapshot, goals, options.weights, byUid)
+    if (options.measure) scored.score = options.measure(scored.lines)
+    return scored
   }
   const pools = new Map(
     SET_SLOTS.map((slot) => [slot.id, candidates(slot.id, snapshot.items).filter((item) => !options.unusable?.(item, slot.id))]),
@@ -198,4 +202,19 @@ export function optimize(snapshot: Snapshot, goals: StatGoal[], options: Optimiz
     to: best.set[slot.id] ? byUid.get(best.set[slot.id]!) : undefined,
   }))
   return { best, current, changes, evaluated, top }
+}
+
+/**
+ * Effective health against physical hits: how much raw damage it takes to
+ * empty the health bar once armor has cut it. Armor cuts a hit by
+ * armor / (armor + 400 + 85 x attacker level), to at most 75%; that is the
+ * formula WoWSims Forever uses (sim/core/spell_resistances.go). Dodge,
+ * parry, block and Defense are not part of it: they change how often a hit
+ * lands, not how much health a landed hit takes.
+ */
+export function effectiveHealth(lines: StatLine[], attackerLevel: number): number {
+  const of = (stat: string) => lines.find((l) => l.stat === stat)?.value ?? 0
+  const armor = Math.max(0, of('armor'))
+  const taken = Math.max(1 - armor / (armor + 400 + 85 * attackerLevel), 0.25)
+  return of('health') / taken
 }
