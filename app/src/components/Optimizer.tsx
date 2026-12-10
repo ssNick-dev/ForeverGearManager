@@ -231,6 +231,11 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
               top={answer.top}
               talents={talentString}
               buffs={buffIds}
+              goals={goals}
+              unusable={(item, slotId) => {
+                const row = db?.get(item.itemId)
+                return row ? unusable(row, planned, slotId) : undefined
+              }}
               goalHint={chosen ? `${chosen.spec} ${chosen.label}` : ''}
               stale={stale}
               onOpen={openSet}
