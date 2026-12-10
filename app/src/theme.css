@@ -3516,3 +3516,7 @@ body {
 /* Item names that open a tooltip */
 .item-name { cursor: help; }
 .item-name:focus-visible { outline: 1px solid var(--gold-line); outline-offset: 2px; }
+
+/* Simulated fights: limits */
+.sim-limit input { width: 96px; }
+.sim-table tr.sim-outside td { opacity: 0.45; }
