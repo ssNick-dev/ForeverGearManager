@@ -405,6 +405,18 @@ CONSUMABLE_FX = {0: ('stat', 'strength'), 1: ('stat', 'agility'), 2: ('stat', 's
                  13: ('stat', 'spirit'), 14: ('flat', 'attackPower'), 22: ('flat', 'defense'), 29: ('flat', 'health')}
 
 
+def buff_proto_fields():
+    """Field names (as JSON spells them) of each buff message in proto/buffs.proto."""
+    text = open(os.path.join(SRC, 'proto/buffs.proto'), encoding='utf-8').read()
+    out = {}
+    for message, json_name in (('RaidBuffs', 'raidBuffs'), ('PartyBuffs', 'partyBuffs'),
+                               ('IndividualBuffs', 'individualBuffs'), ('Debuffs', 'debuffs')):
+        body = re.search(r'message %s \{(.*?)\n\}' % message, text, re.S).group(1)
+        out[json_name] = {re.sub(r'_(\w)', lambda m: m.group(1).upper(), f)
+                          for f in re.findall(r'^\s*(?:bool|int32|double)\s+(\w+)\s*=', body, re.M)}
+    return out
+
+
 def build_buffs(db, spells, auras):
     """The buffs WoWSims lets a player pick and the consumables in its database,
     each tied to the spell whose effects auras.json holds. Returns the catalogue
@@ -429,10 +441,11 @@ def build_buffs(db, spells, auras):
 
     scopes = {'Raid': [], 'Party': [], 'Individual': []}
     seen = set()
+    proto_fields = buff_proto_fields()
     base = os.path.join(SRC, 'ui/features/settings/model')
     for file in ('buffs_debuffs_auto_gen.ts', 'buffs_debuffs.ts'):
         text = open(os.path.join(base, file), encoding='utf-8').read()
-        for const, _kind, scope, body in BUFF_INPUT_RE.findall(text):
+        for const, kind, scope, body in BUFF_INPUT_RE.findall(text):
             if 'showWhen' in body:
                 # Shown only for some specs or for saved settings (Darkspear is not in the game).
                 continue
@@ -442,12 +455,23 @@ def build_buffs(db, spells, auras):
             ranked = re.findall(r"fromSpellId\((\d+)\), label: '([^']*)'", body)
             picks = ranked or [(i, label.group(1) if label else re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', const))
                                for i in re.findall(r"actionId: ActionId\.fromSpellId\((\d+)\)", body) if i not in improved]
-            for spell_id, name in picks:
+            for rank, (spell_id, name) in enumerate(picks):
                 target = aura_of(int(spell_id))
                 if target is None or target in seen:
                     continue
                 seen.add(target)
                 row = {'id': target, 'n': name}
+                if field:
+                    # Where the simulator takes the buff: the proto message, its field and the value WoWSims' own
+                    # input writes (ui/features/inputs/icon_inputs.ts): a ranked input writes its rank, 1 or 2; a
+                    # tristate or multistate input writes 1 for the plain buff; a boolean writes true, or its value.
+                    message = {'Raid': 'raidBuffs', 'Party': 'partyBuffs', 'Individual': 'individualBuffs'}[scope]
+                    fixed = re.search(r"\bvalue: (\d+)", body)
+                    value = (rank + 1 if kind == 'Ranked' else int(fixed.group(1)) if fixed
+                             else True if kind == 'Boolean' else 1)
+                    if field.group(1) not in proto_fields[message]:
+                        raise SystemExit('buff field %s is not in %s' % (field.group(1), message))
+                    row['s'] = [message, field.group(1), value]
                 if int(spell_id) in icons:
                     row['i'] = icons[int(spell_id)]
                 if len(ranked) > 1 and field:
@@ -608,7 +632,7 @@ def write(path, data):
 
 
 def main():
-    commit = subprocess.run(['git', '-C', SRC, 'rev-parse', '--short', 'HEAD'],
+    commit = subprocess.run(['git', '-C', SRC, 'rev-parse', '--short=7', 'HEAD'],
                             capture_output=True, text=True).stdout.strip() or 'unknown'
     with open(os.path.join(SRC, 'assets/database/db.json'), encoding='utf-8') as fh:
         db = json.load(fh)

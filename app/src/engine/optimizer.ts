@@ -29,6 +29,8 @@ export interface OptimizeOptions {
   beam?: number
   /** The set to start from; the equipped set when absent. */
   start?: GearSet
+  /** How many of the best sets to return in `top`. */
+  keep?: number
 }
 
 export interface SetScore {
@@ -50,6 +52,8 @@ export interface OptimizeResult {
   changes: { slotId: string; from?: ItemInstance; to?: ItemInstance }[]
   /** Sets whose totals were worked out. */
   evaluated: number
+  /** The best few sets, best first; the first is `best`. For the simulator to rank. */
+  top: SetScore[]
 }
 
 const EPSILON = 1e-9
@@ -177,17 +181,23 @@ export function optimize(snapshot: Snapshot, goals: StatGoal[], options: Optimiz
     }
   }
 
-  const best = beam[0]
   // A ring or trinket that stays on keeps its slot, so only real swaps show as changes.
-  for (const [a, b] of [['finger1', 'finger2'], ['trinket1', 'trinket2']]) {
-    if ((best.set[a] !== undefined && best.set[a] === start[b]) || (best.set[b] !== undefined && best.set[b] === start[a])) {
-      ;[best.set[a], best.set[b]] = [best.set[b], best.set[a]]
+  for (const found of beam) {
+    for (const [a, b] of [['finger1', 'finger2'], ['trinket1', 'trinket2']]) {
+      if ((found.set[a] !== undefined && found.set[a] === start[b]) || (found.set[b] !== undefined && found.set[b] === start[a])) {
+        ;[found.set[a], found.set[b]] = [found.set[b], found.set[a]]
+      }
     }
   }
-  const changes = SET_SLOTS.filter((slot) => best.set[slot.id] !== start[slot.id]).map((slot) => ({
+  const best = beam[0]
+  return { best, current, changes: setChanges(best.set, start, byUid), evaluated, top: beam.slice(0, options.keep ?? 5) }
+}
+
+/** Slots where `set` differs from `start`. */
+export function setChanges(set: GearSet, start: GearSet, byUid: Map<string, ItemInstance>): OptimizeResult['changes'] {
+  return SET_SLOTS.filter((slot) => set[slot.id] !== start[slot.id]).map((slot) => ({
     slotId: slot.id,
     from: start[slot.id] ? byUid.get(start[slot.id]!) : undefined,
-    to: best.set[slot.id] ? byUid.get(best.set[slot.id]!) : undefined,
+    to: set[slot.id] ? byUid.get(set[slot.id]!) : undefined,
   }))
-  return { best, current, changes, evaluated }
 }

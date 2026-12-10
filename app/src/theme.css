@@ -3164,3 +3164,39 @@ html {
 .optimizer-table span[class^='q'] {
   color: var(--qt, var(--q));
 }
+
+/* Simulated ranking (Optimizer) */
+.sim-ranking {
+  overflow-x: auto;
+}
+.sim-table td,
+.sim-table th {
+  white-space: nowrap;
+}
+.sim-table .sim-rank {
+  width: 2ch;
+  color: var(--faint);
+}
+.sim-table th.sim-ranked,
+.sim-table td.sim-ranked {
+  color: var(--text-strong);
+}
+.sim-row {
+  cursor: pointer;
+}
+.sim-row:hover td {
+  background: rgba(255, 209, 0, 0.05);
+}
+.sim-row.picked td {
+  background: rgba(255, 209, 0, 0.1);
+}
+.sim-pick-hint {
+  min-height: 18px;
+  margin: 8px 0 0;
+}
+.sim-picked {
+  margin-top: 4px;
+}
+.sim-picked h3 {
+  margin: 0;
+}

@@ -24,6 +24,9 @@ describe('third-party notices', () => {
 
   it('carry the full licence texts that require it', () => {
     expect(notices).toContain('Copyright (c) 2022 wowsims team')
+    // The simulator (sim/lib.wasm) carries the Go runtime and Go protobuf, both BSD-3-Clause.
+    expect(notices).toContain('Copyright 2009 The Go Authors.')
+    expect(notices).toContain('Copyright (c) 2018 The Go Authors. All rights reserved.')
     expect(notices).toContain('Copyright (c) Meta Platforms, Inc. and affiliates.')
     expect(notices.match(/SIL OPEN FONT LICENSE Version 1.1/g)?.length).toBe(2)
     expect(notices).toContain('trademarks or registered')

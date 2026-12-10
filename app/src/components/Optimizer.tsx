@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { withPlannedBuffs } from '../engine/buffPlan'
 import { optimize, type OptimizeResult } from '../engine/optimizer'
-import { equippedSet, itemsByUid, SET_SLOTS, statLines, toSaved, type StatGoal } from '../engine/sets'
+import { equippedSet, itemsByUid, SET_SLOTS, statLines, toSaved, type GearSet, type StatGoal } from '../engine/sets'
 import { withPlannedTalents } from '../engine/talentPlan'
 import { goalsFor, unusable, WEIGHTS_SOURCE } from '../engine/upgrades'
 import { loadBuilder, saveBuilder } from '../lib/builderStore'
@@ -9,6 +9,7 @@ import { formatStat } from '../lib/format'
 import { loadItemDb, type DbItem } from '../lib/itemdb'
 import { orderStatKeys, QUALITY_NAMES, statLabel } from '../lib/stats'
 import { LOCATION_LABEL, type ItemInstance, type Snapshot } from '../lib/types'
+import { SimRanking } from './SimRanking'
 import { StatGoals } from './StatGoals'
 
 /** The choice that ranks sets by the stat priorities alone. */
@@ -80,10 +81,13 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
     }, 30)
   }
 
-  function useSet() {
-    if (!result) return
-    saveBuilder(characterKey, { ...loadBuilder(characterKey), current: toSaved(result.answer.best.set, byUid) })
+  function openSet(set: GearSet) {
+    saveBuilder(characterKey, { ...loadBuilder(characterKey), current: toSaved(set, byUid) })
     onNavigate?.('builder')
+  }
+
+  function useSet() {
+    if (result) openSet(result.answer.best.set)
   }
 
   const answer = result?.answer
@@ -213,6 +217,17 @@ export function Optimizer({ snapshot, onNavigate }: { snapshot: Snapshot; onNavi
                 </table>
               )}
             </section>
+
+            {chosen && (
+              <SimRanking
+                snapshot={planned}
+                answer={answer}
+                presetId={chosen.id}
+                stale={stale}
+                byUid={byUid}
+                onOpen={openSet}
+              />
+            )}
 
             <section className={stale ? 'panel optimizer-result stale' : 'panel optimizer-result'}>
               <header className="panel-head">

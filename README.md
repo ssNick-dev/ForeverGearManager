@@ -48,6 +48,11 @@ npm test        # runs the real addon in a Lua VM against a mock client, then im
 npm run build   # static site in app/dist
 ```
 
+The Optimizer's simulated ranking needs WoWSims Forever's simulator compiled to
+WebAssembly. `scripts/build_sim.sh [wowsims/forever checkout]` builds it into
+`app/public/sim/` (not committed; needs Go, protoc and protoc-gen-go). The
+deploy workflow runs it before the tests.
+
 ## Game data
 
 `scripts/gen_game_data.py <path to a wowsims/forever checkout>` rebuilds three
@@ -59,6 +64,10 @@ files from WoWSims Forever, which generates its own data from the game files:
 - `app/src/data/auras.json`: buffs by spell id and what they add,
 - `app/src/data/weights.json`: the stat weight presets WoWSims measured per spec,
 - `app/src/data/classRules.json`: what each class can equip.
+
+`scripts/gen_sim_data.py <checkout>` writes `app/src/data/simDefaults.json`:
+the fight, spec options, target debuffs, healing model and rotations WoWSims'
+own site puts in a sim request.
 
 No game number in the app is estimated. Each comes from those files, from
 `baseStats.ts` (also WoWSims), or is a value measured on a live character and

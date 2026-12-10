@@ -23,6 +23,10 @@ export interface BuilderState {
   plannedBuffs?: number[]
   /** Goal the optimizer ranks sets by: a weights preset id, or 'priorities'. */
   optimizeFor?: string
+  /** What the simulator ranks the optimizer's top sets by. */
+  simRankBy?: 'dps' | 'tps' | 'tmi'
+  /** Fights the simulator runs per set. */
+  simIterations?: number
 }
 
 function readGoals(parsed: { goals?: unknown; baselines?: unknown }): StatGoal[] {
@@ -59,6 +63,8 @@ export function loadBuilder(characterKey: string): BuilderState {
         plannedTalents: typeof parsed.plannedTalents === 'string' ? parsed.plannedTalents : undefined,
         plannedBuffs: Array.isArray(parsed.plannedBuffs) ? parsed.plannedBuffs.filter((x: unknown) => typeof x === 'number') : undefined,
         optimizeFor: typeof parsed.optimizeFor === 'string' ? parsed.optimizeFor : undefined,
+        simRankBy: ['dps', 'tps', 'tmi'].includes(parsed.simRankBy) ? parsed.simRankBy : undefined,
+        simIterations: typeof parsed.simIterations === 'number' ? parsed.simIterations : undefined,
       }
     }
   } catch {
