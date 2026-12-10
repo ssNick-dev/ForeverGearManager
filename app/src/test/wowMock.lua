@@ -42,6 +42,7 @@ function UnitClass() return "Warrior", "WARRIOR" end
 function UnitRace() return "Dwarf", "Dwarf" end
 function UnitLevel() return 60 end
 function UnitFactionGroup() return "Alliance" end
+function GetGuildInfo() return "Test Guild", "Member", 3 end
 function UnitHealthMax() return 6120 end
 function UnitArmor() return 5000, 6100 end
 function UnitStat(_, i) return 100 + i, 110 + i, 30, -2 end

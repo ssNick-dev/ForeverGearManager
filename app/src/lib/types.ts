@@ -36,8 +36,11 @@ export interface ItemInstance {
 
 export interface Character {
   key: string
+  /** First name. WoW Forever characters have a first and a last name and no realm. */
   name: string
+  lastName?: string
   realm?: string
+  guild?: string
   class?: string
   className?: string
   race?: string

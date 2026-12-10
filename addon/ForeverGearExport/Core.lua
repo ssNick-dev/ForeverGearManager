@@ -9,7 +9,7 @@
 -- from the export alone.
 
 local ADDON_NAME, ns = ...
-local VERSION = "0.1.6"
+local VERSION = "0.1.7"
 local PREFIX = "FGM1:"
 
 ForeverGearExportDB = ForeverGearExportDB or {}
@@ -255,6 +255,7 @@ local function character()
     raceName = raceName,
     level = call(UnitLevel, "player"),
     faction = call(UnitFactionGroup, "player"),
+    guild = call(GetGuildInfo, "player"),
   }
 end
 

@@ -4,7 +4,7 @@
    dividers. Item and class colours are the game's own; gold is kept for what
    is selected. CSS only, no game art. */
 
-@import '@fontsource-variable/inter';
+@import '@fontsource-variable/open-sans';
 @import '@fontsource/marcellus';
 
 :root {
@@ -52,7 +52,7 @@
 
   /* Type */
   --display: 'Marcellus', 'Palatino Linotype', Palatino, Georgia, serif;
-  --body: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --body: 'Open Sans Variable', 'Open Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Older names still used by some screens */
@@ -3210,4 +3210,101 @@ html {
 }
 .sim-table th[title] {
   cursor: help;
+}
+
+/* ---------- Armory look: icon size, square quality border, slot rows ---------- */
+
+:root {
+  --icon: 48px;
+}
+
+/* A square icon with a one-pixel edge in the item's quality colour. */
+.tile,
+.tile .icon-img,
+.doll-slot .tile .icon-img {
+  border-radius: 0;
+}
+
+.tile {
+  box-sizing: content-box;
+  border: 1px solid var(--q);
+  box-shadow: none;
+}
+
+.doll-slot .tile {
+  box-shadow: none;
+}
+
+.tile:hover,
+.tile:focus-visible {
+  transform: none;
+  box-shadow: 0 0 0 1px var(--q);
+}
+
+/* Slot rows: name level with the top of the icon, enchant in green beneath. */
+.doll-slot.left,
+.doll-slot.right {
+  align-items: flex-start;
+  gap: 14px;
+  padding: 6px 4px;
+}
+
+.doll-column {
+  gap: 0;
+}
+
+.doll-column .doll-slot {
+  min-height: 62px;
+}
+
+.doll-slot.left .doll-text,
+.doll-slot.right .doll-text {
+  padding-top: 3px;
+}
+
+.doll-name {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.doll-enchant {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* Header as on the Armory: heavy name, then level, race, class and guild on the same line. */
+.hero-text {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
+.hero-name {
+  font: 700 30px/1.1 var(--body);
+  letter-spacing: 0;
+  color: color-mix(in srgb, var(--class) 88%, #fff);
+}
+
+.hero-last {
+  color: color-mix(in srgb, var(--class) 55%, #cfd3da);
+}
+
+.hero-meta {
+  margin: 0;
+  padding-left: 18px;
+  border-left: 1px solid var(--line-strong);
+  line-height: 30px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.hero-meta strong {
+  font-weight: 400;
+  color: var(--text-strong);
+}
+
+.hero-guild {
+  color: var(--gold-text);
 }

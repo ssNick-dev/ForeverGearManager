@@ -11,7 +11,7 @@ const NAMES: Record<string, string> = {
   react: 'React',
   'react-dom': 'React DOM',
   '@fontsource/marcellus': 'Marcellus',
-  '@fontsource-variable/inter': 'Inter',
+  '@fontsource-variable/open-sans': 'Open Sans',
 }
 
 describe('third-party notices', () => {
